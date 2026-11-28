@@ -121,7 +121,7 @@ Test success, 100 rollouts per object, mean ± std of 3 seeds. Original ACT
 ### Task success, model size, and training time of ACT policies trained on source and pseudo-labeled target demonstrations, by labeling method
 
 | Statistic | IDM (b) | LAPA (h) | Iterative BCO (g) |
-|---|---|---|---|
+|---:|---:|---:|---:|
 | A | 83.0 ± 17.8% (63 / 89 / 97) | 89% |  |
 | D | 83.7 ± 11.0% (75 / 80 / 96) | 62% |  |
 | E | 95.0 ± 2.6% (98 / 94 / 93) | 93% |  |
