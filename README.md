@@ -99,18 +99,14 @@ hf download Autobrik/ecse552-ocbench-block --repo-type dataset --local-dir data 
 Test success, 100 rollouts per object, mean ± std of 3 seeds. Original ACT
 (`third_party/act`, unmodified), images only, 300 source demos.
 
-| Tested on | (a) Baseline | (e) Augmentation | (b) IDM for that target | (h) LAPA labeler | (g) Iterative BCO | (d) Oracle for that target |
-|---|---:|---:|---:|---:|---:|---:|
-| source (red cube) | 90.7 ± 12.1% | 95.0 ± 5.0% | 71.0–93.3% (per target) | 92/95/80% (per target) | TBD | 87.0–96.3% (per target) |
-| A (blue cube) | 0.3 ± 0.6% | **98.7 ± 1.5%** | 83.0 ± 17.8% | 89% | TBD | 85.7 ± 14.0% |
-| B (red 9x6x6 block) | 82.3 ± 16.0% | 90.7 ± 10.1% | - | - | - | 88.3 ± 5.9% |
-| C (red 9x7x6 block) | 59.0 ± 20.0% | 68.0 ± 16.5% | - | - | - | 46.0 ± 37.5% |
-| D (blue 9x7x6 block) | 0% | 66.7 ± 7.6% | 83.7 ± 11.0% | 62% | TBD | **92.7 ± 4.2%** |
-| E (red 6x9x6 block, turned grasp) | 0% | 0.3 ± 0.6% | **95.0 ± 2.6%** | 93% | TBD | 89.0 ± 7.2% |
-
-- (h) is the LAPA labeler (official LAQ + g), (g) the team's iterative BCO
-  ([bco.md](docs/experiments/bco.md)); (h) ran seed 0, (g) not yet
-  ([lapa.md](docs/experiments/lapa.md), [bco.md](docs/experiments/bco.md)).
+| Tested on | (a) Baseline | (e) Augmentation | (b) IDM for that target | (d) Oracle for that target |
+|---|---:|---:|---:|---:|
+| source (red cube) | 90.7 ± 12.1% | 95.0 ± 5.0% | 71.0–93.3% (per target) | 87.0–96.3% (per target) |
+| A (blue cube) | 0.3 ± 0.6% | **98.7 ± 1.5%** | 83.0 ± 17.8% | 85.7 ± 14.0% |
+| B (red 9x6x6 block) | 82.3 ± 16.0% | 90.7 ± 10.1% | - | 88.3 ± 5.9% |
+| C (red 9x7x6 block) | 59.0 ± 20.0% | 68.0 ± 16.5% | - | 46.0 ± 37.5% |
+| D (blue 9x7x6 block) | 0% | 66.7 ± 7.6% | 83.7 ± 11.0% | **92.7 ± 4.2%** |
+| E (red 6x9x6 block, turned grasp) | 0% | 0.3 ± 0.6% | **95.0 ± 2.6%** | 89.0 ± 7.2% |
 
 - **Oracle C**: seed 0 was a bad run (3%, confirmed on a second set of rollouts); seeds 1
   and 2 reach 72% and 63% ([baselines.md](docs/experiments/baselines.md)).
@@ -121,6 +117,25 @@ Test success, 100 rollouts per object, mean ± std of 3 seeds. Original ACT
 - Project data: the `deterministic` collections (cube yaw fixed at 0; expert without detours,
   at fixed speed and without 90° grasp turns). The `stochastic` ones (stock OCBench) and the
   results on earlier data ([act_original.md](docs/experiments/act_original.md)) are references.
+
+### Task success, model size, and training time of ACT policies trained on source and pseudo-labeled target demonstrations, by labeling method
+
+| Statistic | IDM (b) | LAPA (h) | Iterative BCO (g) |
+|---|---|---|---|
+| A | 83.0 ± 17.8% (63 / 89 / 97) | 89% |  |
+| D | 83.7 ± 11.0% (75 / 80 / 96) | 62% |  |
+| E | 95.0 ± 2.6% (98 / 94 / 93) | 93% |  |
+| source (each target's config) | 92.7 / 93.3 / 71.0% | 92 / 95 / 80% |  |
+| Parameters | IDM 12.0M | LAQ 44.8M + g 12.0M |  |
+| Training time (A10G) | IDM 0.16 h/seed | LAQ 2.45 h + g 0.15 h |  |
+
+- LAPA (h) is one seed (seed 0); its 95% Wilson intervals over the 100 test rollouts: A 89%
+  [81, 94], D 62% [52, 71], E 93% [86, 97]; source 92% [85, 96] (A config), 95% [89, 98]
+  (D config), 80% [71, 87] (E config).
+- IDM (b): mean ± std over 3 seeds, per-seed values in parentheses.
+- The shared ACT policy (66.5M) and its training are identical for every method and omitted;
+  training time is the labeler's A10G loops. Sources: [idm.md](docs/experiments/idm.md),
+  [lapa.md](docs/experiments/lapa.md), [bco.md](docs/experiments/bco.md).
 
 ## Setup
 
