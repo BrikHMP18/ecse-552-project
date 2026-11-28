@@ -161,13 +161,11 @@ of a_LAPA within 0.041 rad of a_IDM.
 - The kept-episode set is inherited from (b)'s filter, so E's worst poses (wrist below
   about -4.5 rad) train neither labeler's ACT.
 
-## Cost estimate (to update from smoke runs)
+## Cost (measured)
 
-Rates as in [bco.md](bco.md): A10G about $1.50/h. The LAQ is 44.8M params over about
-100,000 frame pairs: a few hours per run, to be measured by the smoke runs. 9 ACT runs of
-(b) cost about 1.3 h each, so seed 0 (3 runs) is about $6. Total estimate for the seed-0
-chain, smoke included: **about $15-25**; the budget rule applies (after the smoke runs,
-recompute from the measured speeds; if above what the team approved, stop and ask).
+A10G ≈ $1.50/h, T4 (rollouts) ≈ $0.60/h, as in [bco.md](bco.md). Seed-0 chain,
+measured: LAQ 2.45 h + g 0.15 h + labeling ≈ 0.2 h + ACT 3.14/3.06/2.97 h ≈ 9.8 A10G hours
+(≈ $15), smoke runs and rollouts ≈ $2-3; **total ≈ $18-20**, within the approved $30 budget.
 
 ## Runs
 
@@ -186,7 +184,11 @@ secrets. Launch only with the team's approval.
    is optional archival, byte-identical, and would not change results).
 4. `modal run --detach scripts/modal_train.py --config configs/act_lapa_A.toml --seeds 0
    --model-repo <runner>/ecse552-act-lapa-A`, then D and E.
-5. `scripts/select_checkpoint.py outputs/act_lapa_A/n300/seed0` (source validation
-   rollouts); `scripts/evaluate_policy.py .../selected.ckpt --object A` and `--object
-   source` (test seeds, once); `scripts/evaluate_decoder.py outputs/lapa_g/seed0/best.pt`.
-6. Same for D and E; then `scripts/requirement_intervals.py` and the results written here.
+5. Selection and tests run on Modal (the local machine has no GPU and upstream ACT
+   hardcodes `.cuda()`): `modal run scripts/modal_rollouts.py --step select --policy
+   out:act_lapa_A/n300/seed0 --seeds 0`, then `--step test --object A` and `--object source`
+   with `--policy out:act_lapa_A/n300/seed0/selected.ckpt` (test seeds, once);
+   `scripts/evaluate_decoder.py outputs/lapa_g/seed0/best.pt` and `scripts/trace_labelers.py`
+   run locally on CPU.
+6. Same for D and E; then `scripts/requirement_intervals.py` (needs the baseline and oracle
+   results in `outputs/`) and the results written here.
