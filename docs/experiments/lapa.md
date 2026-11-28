@@ -116,30 +116,38 @@ videos.
 
 Success: 100 test rollouts per seed (seeds 1,000,000+), the selected checkpoint (best vs
 last on 100 source validation rollouts, seeds 900,000+, ties to best); per seed, then
-mean ± std and the 95% Wilson interval over the seeds' rollouts. (b) has 3 seeds; (h) runs
-seed 0 first (seeds 1-2 pending the team). Test seeds are used once per selected
-checkpoint. Training time: the sum of the per-epoch `seconds` of the A10G training loops
-(`history.json` of the IDM/LAQ/g runs); for ACT, the training loop's wall time (`train_seconds`
-in `act_run.json`; the A and D runs predate that key and use the loop's printed elapsed). The
-per-row `seconds` field of the A and D ACT histories is meaningless (a removed bug), not
-container wall-clock. Parameters: the trained models per method (labeler side + the ACT
-policy; every method's ACT is identical, 66.5M).
+mean ± std and the 95% Wilson interval over the seeds' rollouts. (b) has 3 seeds; (h) has
+seed 0 only (seeds 1-2 pending the team), so its interval covers its 100 test rollouts.
+Test seeds are used once per selected checkpoint. Training time: the sum of the per-epoch
+`seconds` of the A10G training loops (`history.json` of the IDM/LAQ/g runs); for ACT, the
+training loop's wall time (`train_seconds` in `act_run.json`, A and D via the W&B run's
+`_runtime`). Parameters: the trained models per method (labeler side + the ACT policy;
+every method's ACT is identical, 66.5M).
 
 | Tested on | IDM for that target (b) | LAPA labeler (h) | Iterative BCO (g) |
 |---|---|---|---|
-| A | 83.0 ± 17.8% (63 / 89 / 97) | TBD | TBD |
-| D | 83.7 ± 11.0% (75 / 80 / 96) | TBD | TBD |
-| E | 95.0 ± 2.6% (98 / 94 / 93) | TBD | TBD |
-| source, A config | 92.7% (88 / 96 / 94) | TBD | TBD |
-| source, D config | 93.3% (96 / 94 / 90) | TBD | TBD |
-| source, E config | 71.0% (43 / 88 / 82) | TBD | TBD |
+| A | 83.0 ± 17.8% (63 / 89 / 97) | 89% [81, 94] | TBD |
+| D | 83.7 ± 11.0% (75 / 80 / 96) | 62% [52, 71] | TBD |
+| E | 95.0 ± 2.6% (98 / 94 / 93) | 93% [86, 97] | TBD |
+| source, A config | 92.7% (88 / 96 / 94) | 92% [85, 96] | TBD |
+| source, D config | 93.3% (96 / 94 / 90) | 95% [89, 98] | TBD |
+| source, E config | 71.0% (43 / 88 / 82) | 80% [71, 87] | TBD |
 | Parameters | IDM 12.0M + ACT 66.5M | LAQ 44.8M + g 12.0M + ACT 66.5M | as (b): IDM + ACT |
-| Training time (A10G) | IDM 0.16 h/seed; ACT not recorded (~1.3 h/run, estimate) | LAQ 2.45 h + g 0.15 h (seed 0); ACT TBD | TBD |
+| Training time (A10G) | IDM 0.16 h/seed; ACT not recorded (~1.3 h/run, estimate) | LAQ 2.45 h + g 0.15 h + ACT 3.14/3.06/2.97 h (A/D/E, seed 0) | TBD |
 
 The (b) numbers come from [idm.md](idm.md) (configs `act_idm_{A,D,E}`); the parameter
 counts are computed by the code (ACT 66,549,391; IDM 11,985,863; LAQ 44,837,480, recorded
 by every LAQ run against the 356,397,424 official-scale reference; g 12,032,583). The IDM
 training time is the sum over the published `idm_turned` histories.
+
+Selected checkpoints (source validation, 100 rollouts each): A `policy_last.ckpt` (epoch
+1999; 98% vs best 69%), D `policy_best.ckpt` (epoch 1345; 92% vs last 50%), E
+`policy_last.ckpt` (epoch 1999; 83% vs best 78%). The runs, selections and test results are
+published in `zhengye8/ecse552-act-lapa-{A,D,E}` (the runner's namespace; the Autobrik org
+is not writable from this account). Diagnostics: g's held-out source sMAE 0.0385
+(`outputs/lapa_g/seed0/decoder_error.json`); the shared-sample trace
+(`scripts/trace_labelers.py`, A episode 00100, t = 42): z = [0, 3, 0, 6], every component
+of a_LAPA within 0.041 rad of a_IDM.
 
 ## Limits
 
