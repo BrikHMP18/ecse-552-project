@@ -32,3 +32,6 @@ __pycache__/
 
 # Personal setup and experiment guide.
 /notes/
+
+# Brik's internal copy of the slides.
+/docs/presentation/group9_slides.pptx
