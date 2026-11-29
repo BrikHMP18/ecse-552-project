@@ -38,7 +38,7 @@ pres.author = "ECSE 552 Group 9";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 const C = pres.SchemeColor;
 const W = 13.333;
-const B1 = "Brik: motivation and problem", G = "Gonzalo: data and method", M = "Myriam: adapting the IDM", Z = "Zheng: evaluation and results", B2 = "Brik: conclusions";
+const B1 = "Brik: motivation and problem", G = "Gonzalo: data and method", M = "Myriam: adapting the IDM", Z = "Zheng: benchmarks and results", B2 = "Brik: conclusions";
 
 pres.defineSlideMaster({
   title: "TITLE",

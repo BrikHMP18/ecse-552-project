@@ -19,7 +19,7 @@ pres.addSection({ title: "Outline" });
 {
   const s = band("Outline", "Outline");
   const parts = [["Motivation, problem and our idea", "Brik"], ["Data and our method", "Gonzalo"],
-    ["Adapting the IDM: DANN and iterative BCO", "Myriam"], ["Related work, evaluation and results", "Zheng"],
+    ["Adapting the IDM: DANN and iterative BCO", "Myriam"], ["Related work, benchmarks and results", "Zheng"],
     ["Conclusions and questions", "Brik"]];
   parts.forEach(([p, who], i) => {
     const y = 1.6 + i * 0.95;
@@ -113,13 +113,12 @@ pres.addSection({ title: B1 });
   img(s, `${GIF}/grasp_source.gif`, 0.7, 2.05, 2.4, 16 / 9, "Looping expert demo: the " +
     "gripper grasps the red 6 cm cube from its sides and places it in the goal square",
     "Source grasp");
-  box([{ text: "Target T: block F", options: { bold: true, breakLine: true } },
+  box([{ text: "Target T: block D", options: { bold: true, breakLine: true } },
     { text: "200 videos, images only", options: { breakLine: true } },
-    { text: "blue, grasp turned by 90°", options: { color: C.accent2 } }], 3.6, 1.95, 2.6, 2.55,
+    { text: "blue, 9 × 7 × 6 cm", options: { color: C.accent2 } }], 3.6, 1.95, 2.6, 2.55,
     { color: HEX.line, width: 1.25, dashType: "dash" }, HEX.tint, "Target box", "bottom");
-  img(s, `${GIF}/grasp_F.gif`, 3.7, 2.05, 2.4, 16 / 9, "Looping expert demo: the gripper " +
-    "turns by 90 degrees, grasps the blue 6 x 9 x 6 cm block F across its 6 cm side and " +
-    "places it in the goal square", "Target grasp");
+  img(s, `${GIF}/grasp_D.gif`, 3.7, 2.05, 2.4, 16 / 9, "Looping expert demo: the gripper " +
+    "grasps the blue 9 x 7 x 6 cm block D and places it in the goal square", "Target grasp");
   box([{ text: "Policy π", options: { bold: true } },
     { text: "T", options: { bold: true, subscript: true } },
     { text: ": images → actions", options: { bold: true, breakLine: true } },
@@ -153,10 +152,9 @@ pres.addSection({ title: B1 });
       border: { type: "solid", pt: 1, color: "FFFFFF" }, objectName: "Requirements" });
   s.addNotes(
     "Presenter: Brik. Given: 300 source demonstrations with actions (red cube) and 200 videos " +
-    "of a new target object, images only. The example here is block F, blue and 6 x 9 x 6 cm: " +
-    "a new colour and a new behaviour, since its 9 cm side does not fit the 8.5 cm gripper " +
-    "opening and the grasp must turn by 90 degrees. F only illustrates the problem: our " +
-    "results are on A (colour), D (colour and size) and E (the turned grasp, in red). Sought: one policy that succeeds on the target and " +
+    "of a new target object, images only. The example is block D: a new colour (blue) and a " +
+    "new size (9 x 7 x 6 cm, grasped across its 7 cm side). The results also cover the blue " +
+    "cube A and block E, whose 9 cm side forces the grasp to turn by 90 degrees. Sought: one policy that succeeds on the target and " +
     "still on the source. Six requirements: no target labels, the same 300 source demos for " +
     "every method, images only, at least half of the oracle's gain on the target (G_T >= 0.5), " +
     "at most 10 points lost on the source, under 100 ms per step. G_T compares with the " +
@@ -393,7 +391,8 @@ todoSlide(Z, "Related work: tradeoffs of existing solutions", [
 todoSlide(Z, "Evaluation and benchmarks", [
   ["Validation design:", "one diagram: train ACT (3 seeds) → two checkpoints → select with 100 " +
     "source validation rollouts (seeds 900,000+) → test once, 100 rollouts on target and source " +
-    "(seeds 1,000,000+) → mean ± std, Wilson 95%, G_T, source drop"],
+    "(seeds 1,000,000+) → mean ± std, Wilson 95%, G_T, source drop; scale: 52 ACT policies, " +
+    "22,000+ rollouts"],
   ["Benchmarks:", "one table with (a), (e), (b), (c), (d), (g) BCO, (h) LAPA: what is trained, " +
     "what ACT trains on, target actions or not (methods table in docs/guidelines.md)"],
 ], "Zheng");
@@ -430,12 +429,13 @@ pres.addSection({ title: B2 });
     s.addText(t, { x: 0.6, y: y + 0.45, w: 6.3, h: 0.62, fontSize: 14, color: C.text1,
       valign: "top", margin: 0, isTextBox: true, objectName: `Finding ${i + 1}` });
   });
-  heading(s, "What went wrong, limitations → next", 0.6, 5.35, 6.3, 20);
+  heading(s, "What went wrong, limitations → next", 0.6, 5.28, 6.3, 20);
   s.addText(bullets([
     ["R5 on E fails by one seed (source 43% vs 88%, 82%) ", red("→ more seeds")],
+    ["E in blue (F): every E policy, oracle too, at 0% ", red("→ (b) with colour jitter, untested")],
     ["One simulated task; E's turn was in the turned source demos ",
       red("→ real robot, generated videos")],
-  ], 14, 4), { x: 0.6, y: 5.82, w: 6.3, h: 1.15, color: C.text1, valign: "top", margin: 0,
+  ], 13, 3), { x: 0.6, y: 5.74, w: 6.3, h: 1.22, color: C.text1, valign: "top", margin: 0,
     isTextBox: true, objectName: "Limitations" });
   const head = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.head },
     align: "center" } });
@@ -479,32 +479,58 @@ pres.addSection({ title: B2 });
     "well (A, D) there was little to fix. On the right, how each " +
     "constraint was met: (b) meets every requirement except R5 on E, decided by one seed " +
     "(source 43% against 88% and 82%). What went wrong and the limits: DANN broke the wrist " +
-    "labels; one simulated task with a scripted expert; E's turn was in the turned source " +
+    "labels; E in blue (object F) defeats every policy trained for E, the oracle included " +
+    "(0% on 50 validation rollouts per seed, 3 seeds each for (a), (e), (b) and (d)): colour " +
+    "and behaviour together are not covered, and colour jitter on top of (b) is the expected " +
+    "fix, not tested; one simulated task with a scripted expert; E's turn was in the turned source " +
     "demos the IDM saw. Next: more seeds, a real robot and generated videos. Details in the " +
     "backup slide.");
 }
 {
   const s = band(B2, "Where to find it? Questions?");
+  // Counts from the published repos and the result files (28 November 2026).
+  const stats = [
+    ["52", "ACT policies trained"],
+    ["15", "labeling models"],
+    ["22,000+", "evaluation rollouts"],
+    ["2,200", "simulated episodes collected"],
+    ["38", "public models and datasets"],
+  ];
+  const tw = 2.27, gap = 0.2;
+  stats.forEach(([n, label], i) => s.addText([
+    { text: n, options: { fontSize: 30, bold: true, color: C.accent1, breakLine: true } },
+    { text: label, options: { fontSize: 12, color: C.text2 } },
+  ], { shape: pres.shapes.ROUNDED_RECTANGLE, rectRadius: 0.08, x: 0.6 + i * (tw + gap), y: 1.3,
+    w: tw, h: 1.3, fill: { color: HEX.tint }, line: { color: HEX.tint }, align: "center",
+    valign: "middle", margin: 4, objectName: `Stat ${i + 1}` }));
   const links = [
     ["Code:", "github.com/BrikHMP18/ecse-552-project", "https://github.com/BrikHMP18/ecse-552-project"],
-    ["Data:", "huggingface.co/datasets/Autobrik/ecse552-ocbench-block",
-      "https://huggingface.co/datasets/Autobrik/ecse552-ocbench-block"],
-    ["Models:", "huggingface.co/Autobrik (ecse552-*)", "https://huggingface.co/Autobrik"],
+    ["All models and datasets:", "huggingface.co/Autobrik (ecse552-*)", "https://huggingface.co/Autobrik"],
   ];
   links.forEach(([k, v, url], i) => {
-    const y = 1.6 + i * 1.25;
-    s.addText(bullets([k], 24, 0), { x: 0.6, y, w: 6.2, h: 0.45, color: C.accent1, margin: 0,
+    const y = 3.0 + i * 1.05;
+    s.addText(bullets([k], 22, 0), { x: 0.6, y, w: 6.4, h: 0.42, color: C.accent1, margin: 0,
       valign: "middle", isTextBox: true, objectName: `Link head ${i}` });
-    s.addText([{ text: v, options: { hyperlink: { url }, color: C.text1 } }], { x: 1.05, y: y + 0.5,
-      w: 6.0, h: 0.4, fontSize: 16, margin: 0, valign: "middle", isTextBox: true,
+    s.addText([{ text: v, options: { hyperlink: { url }, color: C.text1 } }], { x: 1.05, y: y + 0.45,
+      w: 6.0, h: 0.36, fontSize: 16, margin: 0, valign: "middle", isTextBox: true,
       objectName: `Link ${i}` });
   });
-  img(s, `${GIF}/task.gif`, 7.35, 1.6, 5.4, 3.036, "Looping rollout of the source-only policy " +
+  s.addText("BCO, LAPA and label repos: md373, zhengye8, gonmillan.",
+    { x: 1.05, y: 5.15, w: 6.0, h: 0.3, fontSize: 13, color: C.text2, margin: 0,
+      isTextBox: true, objectName: "README note" });
+  img(s, `${GIF}/task.gif`, 7.35, 3.05, 5.38, 3.036, "Looping rollout of the source-only policy " +
     "on the red cube", "GIF task");
-  s.addText("Questions?", { x: 0.6, y: 5.55, w: 12.13, h: 1.1, fontSize: 48, bold: true,
+  s.addText("Questions?", { x: 0.6, y: 5.75, w: 12.13, h: 1.05, fontSize: 48, bold: true,
     color: C.text2, align: "center", valign: "middle", margin: 0, isTextBox: true,
     objectName: "Questions" });
-  s.addNotes("Presenter: Brik.");
+  s.addNotes(
+    "Presenter: Brik. The study in numbers: 52 ACT policies trained (every method, 3 seeds " +
+    "where the protocol asks, plus the data-size and diagnosis runs); 15 labelers (6 IDMs, 3 " +
+    "DANN IDMs and the lambda = 0 control, 3 BCO round-1 IDMs, LAPA's LAQ and decoder); over " +
+    "22,000 evaluation rollouts (validation for checkpoint selection, test once per checkpoint); " +
+    "2,200 simulated episodes collected; 24 model and 14 dataset repositories, all public on " +
+    "Hugging Face (Autobrik, and the BCO, LAPA and label repos of md373, zhengye8, gonmillan). " +
+    "Code on GitHub; the README and docs/experiments link every run.");
 }
 
 // ======================================================================== Backup
