@@ -253,23 +253,132 @@ todoSlide(G, "Step 3: ACT, and how we built it", [
 
 // ======================================================================== Myriam: DANN, BCO
 pres.addSection({ title: M });
-todoSlide(M, "DANN: align the IDM's features", [
-  ["Idea:", "one sentence and the DANN figure (figures/dann_ganin.png, Ganin et al. 2016): a " +
-    "discriminator behind a gradient reversal layer pushes the IDM to features that hide the domain"],
-  ["Result:", "label error of (b) vs DANN (report/figures/dann.png) and the (c) policies against " +
-    "(b) on A, D, E (docs/experiments/dann.md, 'Policies (c), seed 0')"],
-  ["Why it fails:", "the constant wrist offset, the λ = 0 control, the failed grasps " +
-    "(docs/experiments/dann.md, 'Why the labels fail')"],
-], "Myriam");
-todoSlide(M, "Iterative BCO: retrain the IDM on rollouts", [
-  ["Idea:", "BCO(α) (Torabi et al. 2018) on top of (b): the policy acts on D, its rollouts " +
-    "record images and the actions sent, the IDM is fine-tuned on them, relabels the D videos " +
-    "and ACT is retrained; 2 rounds, 3 seeds; one loop diagram (docs/experiments/bco.md, 'Method')"],
-  ["Result:", "D and source success per round against (b), label error of each round's IDM " +
-    "(docs/experiments/bco.md, 'Comparison'), once the runs are done"],
-  ["DANN vs. BCO:", "DANN uses only target images; BCO needs rollouts on the target but trains " +
-    "the IDM on real actions; which one helped and why"],
-], "Myriam");
+// Two clustered columns per slide, styled as the backup chart.
+function pairChart(s, labels, series, colors, title, x, y, w, h, name, alt) {
+  s.addChart(pres.charts.BAR, series.map(([n, values]) => ({ name: n, labels, values })), {
+    x, y, w, h, barDir: "col", barGapWidthPct: 60, chartColors: colors, showValue: true,
+    dataLabelPosition: "outEnd", dataLabelFormatCode: "0", dataLabelFontSize: 11,
+    dataLabelColor: "1A1A1A", dataLabelFontFace: "Arial", valAxisMinVal: 0, valAxisMaxVal: 100,
+    valAxisMajorUnit: 50, valAxisLabelFontSize: 10, valAxisLabelColor: "7F7F7F",
+    valAxisLabelFontFace: "Arial", catAxisLabelFontSize: 12, catAxisLabelColor: "1A1A1A",
+    catAxisLabelFontFace: "Arial", valGridLine: { color: HEX.grid, size: 0.75 },
+    catGridLine: { style: "none" }, showLegend: true, legendPos: "b", legendFontSize: 11,
+    legendFontFace: "Arial", legendColor: "1A1A1A", showTitle: true, title, titleFontSize: 11,
+    titleColor: "4D4D4D", titleFontFace: "Arial", objectName: name, altText: alt });
+}
+const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
+{
+  const s = band(M, "DANN: align the IDM's features");
+  message(s, ["DANN made the labels ", red("3–4× worse"), ", and its policies fail like (a)"]);
+  const lx = 0.6, lw = 5.9, rx = 6.9, rw = 5.83;
+  heading(s, "Idea: hide the domain from the IDM", lx, 1.95, lw);
+  const iw = 5.0;
+  const iy = img(s, `${FIG}/dann_ganin.png`, lx + (lw - iw) / 2, 2.45, iw, 1698 / 764,
+    "DANN architecture: a feature extractor feeds a label predictor and, through a gradient " +
+    "reversal layer, a domain classifier", "DANN figure");
+  s.addText("Gradient reversal layer before the domain classifier. Figure: Ganin et al. (2016).",
+    { x: lx, y: iy + 0.04, w: lw, h: 0.28, fontSize: 11, color: C.text2, align: "center",
+      margin: 0, isTextBox: true, objectName: "Caption DANN" });
+  s.addText(bullets([
+    "Source and target frame pairs share each batch of the IDM.",
+    ["Reversed gradient: the IDM learns features that ", hl("hide the domain"), "."],
+    "Fixed in advance: seed 0, λ up to 0.5, last epoch.",
+  ], 15, 6), { x: lx, y: iy + 0.45, w: lw, h: 1.45, color: C.text1, valign: "top", margin: 0,
+    isTextBox: true, objectName: "DANN idea" });
+  heading(s, "Result: target test success, seed 0", rx, 1.95, rw);
+  pairChart(s, ["A", "D", "E"], [["(b) unadapted IDM", [63, 75, 98]], ["(c) DANN", [6, 0, 0]]],
+    [HEX.b, HEX.c], "Test success on the target (%), 100 rollouts", rx, 2.45, rw, 2.5,
+    "DANN success chart", "Target test success, seed 0: (b) 63, 75 and 98 percent on A, D and " +
+    "E; (c) DANN 6, 0 and 0 percent");
+  heading(s, "Why it fails", rx, 5.05, rw);
+  s.addText(bullets([
+    ["Labels 3–4× worse than (b): a ", red("constant wrist offset"), " (D: −0.7 rad)."],
+    ["The λ = 0 control is worst (0.607 vs 0.065): target images in the batch change the weights."],
+    "The object is lifted in only 5 of 150 validation rollouts.",
+  ], 14, 4), { x: rx, y: 5.5, w: rw, h: 1.45, color: C.text1, valign: "top", margin: 0,
+    isTextBox: true, objectName: "DANN why" });
+  source(s, "Ganin et al. 2016 (DANN). Seed 0. Label error against the true actions, for " +
+    "evaluation only (R1).");
+  s.addNotes(
+    "Presenter: Myriam. First way to adapt the IDM: DANN. A domain classifier sits behind a " +
+    "gradient reversal layer and tries to tell source frames from target frames; the reversed " +
+    "gradient pushes the IDM towards features that hide the domain while still predicting the " +
+    "source actions. Every setting was fixed before measuring, with one training seed. It did " +
+    "not work: on A, D and E the labels are three to four times worse than the unadapted IDM " +
+    "(sMAE 0.114, 0.220, 0.198 against 0.030, 0.065, 0.065), mostly in the last wrist joint, and " +
+    "as a constant offset, not full turns, so the 2 rad filter keeps them. The control without " +
+    "the reversed gradient is the worst of all, 0.607 on D: putting target images in the batches " +
+    "changes the weights; re-estimating batch norm does not fix it. The policies trained on these " +
+    "labels reach 6, 0 and 0 percent, the level of the source-only policy, against 63, 75 and 98 " +
+    "for (b) with the same seed: the object is almost never lifted.");
+}
+{
+  const s = band(M, "Iterative BCO: retrain the IDM on rollouts");
+  message(s, ["The policy's own rollouts on D raise it from 83.7% to ", hl("89.3%")]);
+  const lx = 0.6, lw = 5.9, rx = 6.9, rw = 5.83;
+  heading(s, "Idea: BCO(α), one loop per round", lx, 1.95, lw);
+  const bw = 2.55, bh = 1.05, x1 = lx, x2 = lx + lw - bw, y1 = 2.55, y2 = 4.15;
+  const box = (head, sub, x, y, line, fill, name) => s.addText([
+    { text: head, options: { bold: true, fontSize: 15, breakLine: true } },
+    { text: sub, options: { fontSize: 12 } },
+  ], { shape: pres.shapes.ROUNDED_RECTANGLE, rectRadius: 0.08, x, y, w: bw, h: bh,
+    fill: { color: fill }, line, color: C.text1, align: "center", valign: "middle", margin: 4,
+    objectName: name });
+  box("1. Policy acts on D", "200 rollouts: images + actions sent", x1, y1,
+    { color: BCO, width: 1.5 }, "E3F4EF", "Rollouts");
+  box("2. Fine-tune the IDM", "source demos + rollouts", x2, y1,
+    { color: HEX.b, width: 1.5 }, "EFE9F8", "Fine-tune IDM");
+  box("3. Relabel D's videos", "200 videos, images only", x2, y2,
+    { color: HEX.b, width: 1.25, dashType: "dash" }, HEX.tint, "Relabel");
+  box("4. Retrain ACT", "300 source + 200 labeled", x1, y2,
+    { color: HEX.a, width: 1.5 }, "E3EEFB", "Retrain ACT");
+  arrow(s, x1 + bw + 0.05, y1 + bh / 2, x2 - x1 - bw - 0.1, 0);
+  arrow(s, x2 + bw / 2, y1 + bh + 0.05, 0, y2 - y1 - bh - 0.1);
+  s.addShape(pres.shapes.LINE, { x: x1 + bw + 0.05, y: y2 + bh / 2, w: x2 - x1 - bw - 0.1, h: 0,
+    line: { color: C.accent1, width: 1.75, beginArrowType: "triangle" }, objectName: "Arrow 3-4" });
+  s.addShape(pres.shapes.LINE, { x: x1 + bw / 2, y: y1 + bh + 0.05, w: 0, h: y2 - y1 - bh - 0.1,
+    line: { color: BCO, width: 1.75, beginArrowType: "triangle" }, objectName: "Arrow next round" });
+  s.addText("next round", { x: x1 + bw / 2 + 0.1, y: y1 + bh + 0.1, w: 1.3, h: 0.3, fontSize: 12,
+    color: BCO, margin: 0, isTextBox: true, objectName: "Next round" });
+  s.addText(bullets([
+    ["Unlike DANN, the IDM learns D's motions from ", hl("real actions"), "."],
+    "Round 0 is (b). The policy acts on the target, a departure agreed before the runs.",
+    [red("Round 2 (seeds 0 and 1): running, results today.")],
+  ], 15, 6), { x: lx, y: 5.5, w: lw, h: 1.45, color: C.text1, valign: "top", margin: 0,
+    isTextBox: true, objectName: "BCO idea" });
+  heading(s, "Result on D: test success per seed", rx, 1.95, rw);
+  pairChart(s, ["Seed 0", "Seed 1", "Seed 2"], [["(b), round 0", [75, 80, 96]],
+    ["(g), round 1", [95, 80, 93]]], [HEX.b, BCO], "Test success on D (%), 100 rollouts",
+    rx, 2.45, rw, 2.55, "BCO success chart", "Test success on D per seed: (b) 75, 80 and 96 " +
+    "percent; (g) round 1 95, 80 and 93 percent");
+  const head = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.head },
+    align: "center" } });
+  const cell = (t, i, o = {}) => ({ text: t, options: { fill: { color: i % 2 ? HEX.row2 : HEX.row1 },
+    align: "center", ...o } });
+  const rows = [["(b) unadapted IDM", "83.7%", "93.3%", "0.90"],
+    ["(g) BCO, round 1", "89.3%", "97.0%", "0.96"], ["(d) oracle", "92.7%", "–", "1"]];
+  s.addTable([[head(""), head("D"), head("Source"), { text: GT({ bold: true, color: "FFFFFF" }),
+    options: { fill: { color: HEX.head }, align: "center" } }],
+    ...rows.map((r, i) => r.map((c, j) => cell(c, i, j === 0 ? { align: "left" } :
+      i === 1 ? { bold: true, color: C.accent1 } : {})))],
+    { x: rx, y: 5.2, w: rw, colW: [2.33, 1.15, 1.15, 1.2], rowH: 0.4, fontSize: 14,
+      color: C.text1, valign: "middle", margin: [0, 0.08, 0, 0.08],
+      border: { type: "solid", pt: 1, color: "FFFFFF" }, objectName: "BCO table" });
+  source(s, "Torabi et al. 2018 (BCO). Means of 3 seeds, 100 test rollouts each; per-seed change " +
+    "on D: +20, 0, −3 points.");
+  s.addNotes(
+    "Presenter: Myriam. Second way to adapt the IDM: iterative behavioral cloning from " +
+    "observation. Each round, the policy acts on target D in simulation for 200 episodes and " +
+    "records the images and the actions it sent; the IDM is fine-tuned on the source demos plus " +
+    "these rollouts, relabels D's 200 videos, and ACT is retrained on them. Round 0 is the " +
+    "unadapted IDM (b). Unlike DANN, which only saw target images, the IDM now learns the " +
+    "target's motions with real actions. The cost is that the policy interacts with the target, " +
+    "a departure from the videos-only setting that the team agreed before the runs. After one " +
+    "round, D goes from 83.7 to 89.3 percent, 0.96 of the oracle's gain, and the source stays " +
+    "at 97 percent. Careful: per seed the change is +20, 0 and -3 points, so the gain comes from " +
+    "seed 0, and part of it may come from the extra IDM training. Round 2 on seeds 0 and 1 is " +
+    "running.");
+}
 
 // ======================================================================== Zheng: related work, B7
 pres.addSection({ title: Z });
