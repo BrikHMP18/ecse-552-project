@@ -145,6 +145,15 @@ Myriam's Modal workspace; every setting as fixed above.
   checkpoint, selection and test results under `out/`), the round 1 IDMs (`idm/`). The
   policies: `md373/ecse552-act-bco-D-r1`.
 
+## Round 2 decision (29 November, before any round 2 run)
+
+The team decided to run round 2 after all, in Myriam's workspace, on **seeds 0 and 1 only**:
+the first two seeds by number, fixed before any round 2 result and not chosen from round 1's
+results. Seed 2 has no round 2. This saves about a third of the cost (about $13 instead of
+$19) and brings the total to about $32, above the $30 of the budget rule, which the team
+accepted. Every other setting is as fixed above. pi_2 is compared per seed with pi_1 and
+(b); the report states that (g) has two seeds.
+
 ## Data
 
 - **Source collections:** the public dataset pinned in `configs/data.toml`.
