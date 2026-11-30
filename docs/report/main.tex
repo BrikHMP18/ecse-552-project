@@ -183,7 +183,7 @@ call must finish within the 100~ms control period.
       not on E (63\%); (g): no drop (97.0\%; round 2, 99.0\%) \\
     R6 & Real time & Policy inference per call, within one 10~Hz control step (IDM
       offline) & $< 100$~ms & Met: 10 to 18~ms (95th percentile) in every test run, 25 to
-      39~ms for (g) on a T4; not recorded for (c) \\
+      39~ms for (g) on a T4, 10 to 25~ms for (c), seed 0, on a laptop GPU \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -1166,8 +1166,9 @@ The unadapted IDM (b) meets R4 on A, D and E: it closes 17 of the 26 points on D
 of the gap on E. It meets R5 on A and D, not on E (Section~\ref{sec:idmpolicy}). Its
 policies are the same network as the baseline: 15 to 16~ms per call (95th percentile) in
 its 24 test runs (R6). The DANN-adapted IDM (c), on its one seed, does not meet R4
-($G_T$ 0.07, 0.00 and 0.00 on A, D and E) and meets R5 on A and D, not on E (63\%)
-(Section~\ref{sec:dann}). Adapting the IDM transferred negatively: its labels are worse
+($G_T$ 0.07, 0.00 and 0.00 on A, D and E), meets R5 on A and D, not on E (63\%)
+(Section~\ref{sec:dann}), and R6: 10 to 25~ms per call (95th percentile) in its six test
+runs, on a laptop GPU. Adapting the IDM transferred negatively: its labels are worse
 than those of (b) on every target, and its policies do no better than the source-only
 policy. One round of iterative BCO (g) meets R4 and R5 on D ($G_T$ 0.96, source 97.0\%)
 and closes about 6 of the 9 points that (b) left to the oracle, mostly through one seed;
@@ -1241,8 +1242,8 @@ to 41\%, and re-querying more often without averaging is worse.
 R2 is decided (300 demonstrations). R1 holds by design: the IDM trains on source data,
 target videos enter only as images, the label filter reads labels only, and true target
 actions serve only the oracle, the label-error diagnostic and evaluation. R3 and R6 are
-met by every model measured: images only, at most 18~ms per call on the A10G and 39~ms
-for (g) on a T4. The augmentation
+met by every model measured: images only, at most 18~ms per call on the A10G, 39~ms
+for (g) on a T4 and 25~ms for (c) on a laptop GPU. The augmentation
 baseline meets R4 on A, B and D, not on E ($G_T = 0.00$), and R5 on the source. The
 unadapted IDM (b) meets R4 on A, D and E ($G_T$ 0.97, 0.90, 1.07) and R5 on A and D; on E
 it does not meet R5 (a drop of 19.7 points, from one seed of three). The DANN-adapted IDM
