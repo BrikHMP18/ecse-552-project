@@ -154,6 +154,32 @@ $19) and brings the total to about $32, above the $30 of the budget rule, which 
 accepted. Every other setting is as fixed above. pi_2 is compared per seed with pi_1 and
 (b); the report states that (g) has two seeds.
 
+## Round 2 (29 November)
+
+Myriam's Modal workspace, seeds 0 and 1; every setting as fixed above.
+
+| Seed | Rollouts of pi_1: success, transitions | pi_2 selected (validation best / last) | pi_2 on D | pi_2 on source | pi_1 on D / source | (b) on D / source |
+|---|---|---|---:|---:|---:|---:|
+| 0 | 92.0%, 18,443 | last, epoch 1999 (84% / 99%) | 93% | 99% | 95% / 98% | 75% / 96% |
+| 1 | 86.5%, 20,261 | last, epoch 1999 (97% / 99%) | 71% | 99% | 80% / 98% | 80% / 94% |
+| Mean | 89.3% | | **82.0 ± 15.6%** [76.1, 86.7] | **99.0 ± 0.0%** [96.4, 99.7] | 87.5% / 98.0% | 77.5% / 95.0% |
+
+- Test success over 100 rollouts per seed, once; Wilson 95% interval over the 200 rollouts.
+  The pi_1 and (b) columns are the same two seeds, from round 1 and (b).
+- Against pi_1 on D, per seed: −2 (seed 0), −9 points (seed 1); against (b): +18, −9.
+  Round 2 does not raise D further: on these two seeds the mean goes 77.5% (b), 87.5%
+  (pi_1), 82.0% (pi_2), and the intervals of pi_1 and pi_2 overlap. The source rises to
+  99%. R4 point estimate G_T = 0.88 (two seeds, against the three-seed oracle 92.7%); R5
+  holds.
+- IDM: fine-tuned from the round 1 IDM on the source demos and both rounds' rollouts,
+  best epoch 5 of 5, validation sMAE 0.017 (seed 0) and 0.016 (seed 1).
+- Policy latency 25.6 to 27.3 ms per call (95th percentile, T4).
+- A policy took 3.1 h (seed 0) and 3.8 h (seed 1), close to round 1's 3.5 h, so the total
+  stays about $32. A first launch was cancelled during data preparation, before training (the
+  launching terminal closed); it cost under $1.
+- Published in `md373/dataBCO`, revision `409f556`: rollouts and labels, pi_2 (`out/act_bco_D_r2/`), the
+  round 2 IDMs (`idm/idm_bco_D_r2/`). The policies: `md373/ecse552-act-bco-D-r2`.
+
 ## Data
 
 - **Source collections:** the public dataset pinned in `configs/data.toml`.

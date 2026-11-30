@@ -312,7 +312,7 @@ const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
 }
 {
   const s = band(M, "Iterative BCO: retrain the IDM on rollouts");
-  message(s, ["The policy's own rollouts on D raise it from 83.7% to ", hl("89.3%")]);
+  message(s, ["One round on D raises it from 83.7% to ", hl("89.3%"), "; a second round adds nothing"]);
   const lx = 0.6, lw = 5.9, rx = 6.9, rw = 5.83;
   heading(s, "Idea: BCO(α), one loop per round", lx, 1.95, lw);
   const bw = 2.55, bh = 1.05, x1 = lx, x2 = lx + lw - bw, y1 = 2.55, y2 = 4.15;
@@ -341,29 +341,31 @@ const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
   s.addText(bullets([
     ["Unlike DANN, the IDM learns D's motions from ", hl("real actions"), "."],
     "Round 0 is (b). The policy acts on the target, a departure agreed before the runs.",
-    [red("Round 2 (seeds 0 and 1): running, results today.")],
+    ["Round 2 (seeds 0, 1): ", red("−2, −9 points"), " vs round 1 (noise)."],
   ], 15, 6), { x: lx, y: 5.5, w: lw, h: 1.45, color: C.text1, valign: "top", margin: 0,
     isTextBox: true, objectName: "BCO idea" });
   heading(s, "Result on D: test success per seed", rx, 1.95, rw);
   pairChart(s, ["Seed 0", "Seed 1", "Seed 2"], [["(b), round 0", [75, 80, 96]],
-    ["(g), round 1", [95, 80, 93]]], [HEX.b, BCO], "Test success on D (%), 100 rollouts",
-    rx, 2.45, rw, 2.55, "BCO success chart", "Test success on D per seed: (b) 75, 80 and 96 " +
-    "percent; (g) round 1 95, 80 and 93 percent");
+    ["(g), round 1", [95, 80, 93]], ["(g), round 2", [93, 71, null]]], [HEX.b, BCO, "7FCBBF"],
+    "Test success on D (%), 100 rollouts; round 2 not run on seed 2", rx, 2.45, rw, 2.55,
+    "BCO success chart", "Test success on D per seed: (b) 75, 80 and 96 percent; (g) round 1 " +
+    "95, 80 and 93 percent; (g) round 2 93 and 71 percent, not run on seed 2");
   const head = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.head },
     align: "center" } });
   const cell = (t, i, o = {}) => ({ text: t, options: { fill: { color: i % 2 ? HEX.row2 : HEX.row1 },
     align: "center", ...o } });
   const rows = [["(b) unadapted IDM", "83.7%", "93.3%", "0.90"],
-    ["(g) BCO, round 1", "89.3%", "97.0%", "0.96"], ["(d) oracle", "92.7%", "–", "1"]];
+    ["(g) BCO, round 1", "89.3%", "97.0%", "0.96"], ["(g) round 2, 2 seeds", "82.0%", "99.0%", "0.88"],
+    ["(d) oracle", "92.7%", "–", "1"]];
   s.addTable([[head(""), head("D"), head("Source"), { text: GT({ bold: true, color: "FFFFFF" }),
     options: { fill: { color: HEX.head }, align: "center" } }],
     ...rows.map((r, i) => r.map((c, j) => cell(c, i, j === 0 ? { align: "left" } :
       i === 1 ? { bold: true, color: C.accent1 } : {})))],
-    { x: rx, y: 5.2, w: rw, colW: [2.33, 1.15, 1.15, 1.2], rowH: 0.4, fontSize: 14,
+    { x: rx, y: 5.1, w: rw, colW: [2.33, 1.15, 1.15, 1.2], rowH: 0.36, fontSize: 13,
       color: C.text1, valign: "middle", margin: [0, 0.08, 0, 0.08],
       border: { type: "solid", pt: 1, color: "FFFFFF" }, objectName: "BCO table" });
-  source(s, "Torabi et al. 2018 (BCO). Means of 3 seeds, 100 test rollouts each; per-seed change " +
-    "on D: +20, 0, −3 points.");
+  source(s, "Torabi et al. 2018 (BCO). 100 test rollouts per seed; round 1: 3 seeds, +20, 0, −3 " +
+    "points on D against (b); round 2: seeds 0 and 1 (budget).");
   s.addNotes(
     "Presenter: Myriam. Second way to adapt the IDM: iterative behavioral cloning from " +
     "observation. Each round, the policy acts on target D in simulation for 200 episodes and " +
@@ -374,8 +376,10 @@ const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
     "a departure from the videos-only setting that the team agreed before the runs. After one " +
     "round, D goes from 83.7 to 89.3 percent, 0.96 of the oracle's gain, and the source stays " +
     "at 97 percent. Careful: per seed the change is +20, 0 and -3 points, so the gain comes from " +
-    "seed 0, and part of it may come from the extra IDM training. Round 2 on seeds 0 and 1 is " +
-    "running.");
+    "seed 0, and part of it may come from the extra IDM training. Round 2 ran on seeds 0 and 1 " +
+    "only, because of the compute budget, decided before any result. It does not help: 93 and 71 " +
+    "percent, 2 and 9 points below round 1, within the noise of 100 rollouts, mean 82.0 percent, " +
+    "0.88 of the oracle's gain; the source rises to 99 percent.");
 }
 
 // ======================================================================== Zheng: related work, B7
