@@ -341,7 +341,7 @@ const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
   s.addText(bullets([
     ["Unlike DANN, the IDM learns D's motions from ", hl("real actions"), "."],
     "Round 0 is (b). The policy acts on the target, a departure agreed before the runs.",
-    ["Round 2 (seeds 0, 1): ", red("−2, −9 points"), " vs round 1 (noise)."],
+    ["Round 2 (seeds 0, 1): ", red("93%, 71%"), " vs 95%, 80% in round 1."],
   ], 15, 6), { x: lx, y: 5.5, w: lw, h: 1.45, color: C.text1, valign: "top", margin: 0,
     isTextBox: true, objectName: "BCO idea" });
   heading(s, "Result on D: test success per seed", rx, 1.95, rw);
@@ -378,7 +378,7 @@ const BCO = "0E8C7F"; // (g), as the rollouts arrow of "Our idea"
     "at 97 percent. Careful: per seed the change is +20, 0 and -3 points, so the gain comes from " +
     "seed 0, and part of it may come from the extra IDM training. Round 2 ran on seeds 0 and 1 " +
     "only, because of the compute budget, decided before any result. It does not help: 93 and 71 " +
-    "percent, 2 and 9 points below round 1, within the noise of 100 rollouts, mean 82.0 percent, " +
+    "percent, against 95 and 80 percent in round 1, within the noise of 100 rollouts, mean 82.0 percent, " +
     "0.88 of the oracle's gain; the source rises to 99 percent.");
 }
 
