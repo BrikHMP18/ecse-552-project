@@ -406,12 +406,53 @@ todoSlide(Z, "Appearance vs. behaviour", [
   ["Message:", "a new appearance needs only augmentation, a new behaviour needs the videos; " +
     "test success from the README results table and docs/experiments/idm.md"],
 ], "Zheng");
-todoSlide(Z, "Comparison with every baseline", [
-  ["Chart:", "test success on A, D, E for every benchmark, (g) and (h) included " +
-    "(report/figures/results.png or a native chart)"],
-  ["Table:", "G_T (R4) and source drop (R5) with 95% intervals " +
-    "(docs/experiments/idm.md, 'R4 and R5 with 95% intervals')"],
-], "Zheng");
+{
+  const s = band(Z, "Comparison with every baseline");
+  message(s, ["Only the video labelers (b) and (h) reach ", hl("R4 on A, D and E"),
+    "; (e) fails E, (c) fails all"]);
+  // Test success, means of 3 seeds; (c), (h): seed 0; (g): round 1, D only.
+  pairChart(s, ["A (blue cube)", "D (blue block)", "E (turn)"], [
+    ["(a) source only", [0.3, 0, 0]], ["(e) augmentation", [98.7, 66.7, 0.3]],
+    ["(b) IDM labels", [83.0, 83.7, 95.0]], ["(c) DANN", [6, 0, 0]],
+    ["(g) BCO", [null, 89.3, null]], ["(h) LAPA", [89, 62, 93]], ["(d) oracle", [85.7, 92.7, 89.0]],
+  ], [HEX.a, HEX.e, HEX.b, HEX.c, BCO, "C9A227", HEX.d], "Test success on the target (%), 100 rollouts per seed",
+    0.6, 1.95, 12.13, 2.75, "Comparison chart", "Test success on A, D and E: (a) 0.3, 0 and 0; " +
+    "(e) 98.7, 66.7 and 0.3; (b) 83.0, 83.7 and 95.0; (c) 6, 0 and 0; (g) 89.3 on D only; " +
+    "(h) 89, 62 and 93; (d) oracle 85.7, 92.7 and 89.0 percent");
+  const head = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.head },
+    align: "center" } });
+  const rows = [
+    ["(e) augmentation", "1.15 [1.02, 1.40]", "0.72 [0.62, 0.82]", [red("0.00 [0.00, 0.02]")],
+      "−4.3 [−18.0, 7.0]", "same", "same"],
+    ["(b) IDM labels", "0.97 [0.73, 1.25]", "0.90 [0.79, 1.04]", "1.07 [0.98, 1.17]",
+      "−2.0 [−15.3, 9.0]", "−2.7 [−15.7, 7.7]", [red("19.7 [−3.7, 46.3]")]],
+    ["(c) DANN, seed 0", [red("0.07")], [red("0.00")], [red("0.00")], "−3.3", "6.7", [red("27.7")]],
+    ["(g) BCO, round 1", "–", "0.96", "–", "–", "−6.3", "–"],
+    ["(h) LAPA, seed 0", "1.04", "0.67", "1.04", "−1.3", "−4.3", [red("10.7")]],
+  ];
+  const txt = (c) => (Array.isArray(c) ? c.map((r) => (typeof r === "string" ? { text: r } : r)) : c);
+  s.addTable([
+    [head(""), ...["A", "D", "E"].map((x) => ({ text: [...GT({ bold: true, color: "FFFFFF" }),
+      { text: ` ${x}`, options: { bold: true, color: "FFFFFF" } }],
+      options: { fill: { color: HEX.head }, align: "center" } })),
+      head("Drop A"), head("Drop D"), head("Drop E")],
+    ...rows.map((r, i) => r.map((c, j) => ({ text: txt(c), options: {
+      fill: { color: i % 2 ? HEX.row2 : HEX.row1 }, align: j === 0 ? "left" : "center" } }))),
+  ], { x: 0.6, y: 4.8, w: 12.13, colW: [2.05, 1.68, 1.68, 1.68, 1.68, 1.68, 1.68], rowH: 0.34,
+    fontSize: 12, color: C.text1, valign: "middle", margin: [0, 0.06, 0, 0.06],
+    border: { type: "solid", pt: 1, color: "FFFFFF" }, objectName: "R4 R5 table" });
+  source(s, "R4: G_T ≥ 0.5; R5: source drop ≤ 10 points, per target's config. Means of 3 seeds; " +
+    "(c), (h): seed 0, (g): D only, point estimates. Brackets: 95% bootstrap. Red: not met.");
+  s.addNotes(
+    "Presenter: Zheng. Every method on the three targets. Augmentation (e) solves the blue cube " +
+    "A, 98.7 percent, but not E, which needs a new wrist turn: 0.3 percent. The IDM labels (b) " +
+    "reach 83.0, 83.7 and 95.0 percent and meet R4 on all three targets with the whole interval " +
+    "above 0.5. LAPA (h), one seed, also meets R4 on A, D and E as a point estimate (1.04, 0.67, " +
+    "1.04). DANN (c) fails everywhere. Iterative BCO (g) runs on D only: 89.3 percent after one " +
+    "round, G_T 0.96; a second round on two seeds gave 82.0 percent. R5: (b) and (h) drop more " +
+    "than 10 points on the source only with E's data, and for (b) one seed of three decides it " +
+    "(interval -3.7 to 46.3).");
+}
 
 // ======================================================================== Brik: B8
 pres.addSection({ title: B2 });
@@ -424,8 +465,8 @@ pres.addSection({ title: B2 });
       "the oracle, with no target data."],
     ["2. Behaviour: the videos are needed", "(b) reaches 95.0% on E from IDM labels, LAPA (h) " +
       "93% (seed 0); (a) and (e) stay at 0%."],
-    ["3. Adapting the IDM: BCO helps, DANN hurts", "BCO (g), round 1: 89.3% on D vs 83.7% for " +
-      "(b). DANN: labels 3–4× worse, policies 0–6% (seed 0)."],
+    ["3. Adapting the IDM: BCO helps, DANN hurts", "BCO (g): 89.3% on D vs 83.7% for (b) after " +
+      "one round; a 2nd adds nothing. DANN: labels 3–4× worse, policies 0–6%."],
   ];
   findings.forEach(([h, t], i) => {
     const y = 2.0 + i * 1.1;
@@ -453,7 +494,7 @@ pres.addSection({ title: B2 });
     [[{ text: "R3 Images only" }], ...all("y")],
     [[{ text: "R4 " }, ...GT(), { text: " ≥ 0.5" }], marks("yyn"), marks("yyy"), marks("nnn"),
       marks("-y-"), marks("yyy")],
-    [[{ text: "R5 Drop ≤ 10" }], marks("yyy"), marks("yyn"), marks("-"), marks("-y-"),
+    [[{ text: "R5 Drop ≤ 10" }], marks("yyy"), marks("yyn"), marks("yyn"), marks("-y-"),
       marks("yyn")],
     [[{ text: "R6 < 100 ms" }], ...all("y")],
   ];
@@ -465,7 +506,8 @@ pres.addSection({ title: B2 });
   s.addTable(rows, { x: 7.3, y: 2.05, w: 5.43, colW: [1.93, 0.7, 0.7, 0.7, 0.7, 0.7],
     rowH: 0.56, fontSize: 13, color: C.text1, valign: "middle", margin: [0, 0.05, 0, 0.05],
     border: { type: "solid", pt: 1, color: "FFFFFF" }, objectName: "Requirements met" });
-  s.addText("How the constraints were met (B8). (c), (h): seed 0. (g): D only, round 1. " +
+  s.addText("How the constraints were met (B8). (c), (h): seed 0. (g): D only, round 1; " +
+    "round 2: G_T 0.88. " +
     "(g), (h): point estimates, no intervals yet.", { x: 7.3, y: 6.05, w: 5.43, h: 0.55,
     fontSize: 12, color: C.text2,
     valign: "top", margin: 0, isTextBox: true, objectName: "Table note" });
@@ -475,7 +517,8 @@ pres.addSection({ title: B2 });
     "changes, colour jitter on the source is enough. A second labeler, LAPA, also reaches 93% " +
     "on E (seed 0). Adapting the IDM with the policy's own rollouts helped: iterative BCO, " +
     "round 1, 89.3% on D against 83.7% for (b), source 97.0% (part of the gain could come " +
-    "from the extra IDM training). Adapting it with DANN did not: " +
+    "from the extra IDM training); a second round, on seeds 0 and 1, gave 82.0 percent against " +
+    "87.5 percent for round 1 on the same seeds, so it adds nothing. Adapting it with DANN did not: " +
     "its labels were 3 to 4 times worse, mostly a constant wrist offset, and the control " +
     "without the reversed gradient was worse still (D: 0.607 against 0.220, (b) 0.065), so " +
     "mixing source and target in the batches is the main cause, not the adversarial loss; " +
