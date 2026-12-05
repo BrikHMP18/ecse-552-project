@@ -21,15 +21,31 @@
 \usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{xcolor}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+% Pack floats: fewer half-empty pages and float-only pages with large gaps.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{12pt plus 2pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
 
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
 \title{Learning to Manipulate a New Object\\from Action-Free Videos}
 
 \author{
-  Group 9: Brik Meza, Myriam Dardour, Zheng Ye Zhang, Gonzalo Mill\'an Garc\'ia \\
+  Group 9: Brik Meza, Gonzalo Mill\'an Garc\'ia, Myriam Dardour, Zheng Ye Zhang \\
   McGill University \\
-  ECSE 552 --- Final report (draft)
+  ECSE 552 --- Final report
 }
 
 \begin{document}
@@ -37,35 +53,34 @@
 \maketitle
 
 \begin{abstract}
-  Visuomotor policies imitate images paired with motor commands, and every new object
-  normally requires new paired demonstrations. We study whether videos without actions are
-  enough to extend an image-only policy from one object to another. In simulation
-  (OCBench, UR5e arm), labeled demonstrations exist only for a red source cube; each
-  target object has only videos. An inverse dynamics model (IDM), trained on the source,
-  labels the target videos, and an image-only ACT policy trains on both; we also adapt
-  the IDM to each target with domain-adversarial training (DANN). The reference policies are
-  measured with three seeds each. The source-only policy reaches $90.7 \pm 12.1\%$ test
-  success on the source cube, transfers to red blocks of another shape (82\% and 59\%)
-  and never grasps a blue object (0.3\% and 0\%). Training the same policy with colour
-  jitter, without any target data, closes that gap: 98.7\% on the blue cube, above the
-  oracle trained with the target's true actions (85.7\%). Appearance shifts therefore do
-  not need target videos. We added a target that changes the behaviour instead: a block
-  that only fits the gripper after a $90^\circ$ turn, where both source-only policies fail
-  (0\% and 0.3\%) and the oracle reaches 89.0\%. Labeling the target videos with an IDM
-  trained on source demonstrations, without adaptation, recovers 97\%, 90\% and 107\% of
-  the oracle's gain on the blue cube, the blue block and the turned block (83.0\%,
-  83.7\% and 95.0\% success); it keeps the source success on the first two, while on the
-  turned block one seed of three loses it. Augmentation covers appearance; action-free
-  videos are what a change of behaviour needs, provided the IDM has seen that behaviour
-  in labeled source data. Adapting the IDM with DANN, in one training seed, made its
-  labels three to four times worse on every target, and its policies (one seed) reach
-  6\%, 0\% and 0\%, the level of the source-only policy: in our setting the unadapted IDM
-  is enough. One round of iterative BCO on the blue block, where the policy's own
-  rollouts on the target fine-tune the IDM, raises its success from 83.7\% to 89.3\%
-  (oracle 92.7\%) and keeps the source (97.0\%); the gain comes mostly from one seed of
-  three, and a second round, on two seeds, does not raise it further (82.0\% against
-  87.5\% for round 1 on the same seeds).
+  Visuomotor policies imitate images paired with motor commands, so every new object
+  normally needs new teleoperated demonstrations. We study whether videos without actions
+  are enough to extend an image-only policy to a new object. In simulation (OCBench, UR5e
+  arm), labeled demonstrations exist only for a red source cube, and each target object has
+  only videos. Our method trains an inverse dynamics model (IDM) on the source
+  demonstrations, uses it to label the target videos, and trains the original ACT policy on
+  both. When only the colour changes, colour augmentation of the source data is enough
+  (98.7\% on a blue cube, above an oracle trained with the true target actions). When the
+  behaviour changes, the videos are needed: on a block that must be grasped with a
+  $90^\circ$ turn, both source-only policies fail (at most 0.3\%), while our method reaches
+  95.0\% against 89.0\% for the oracle, and 83.7\% against 92.7\% on a blue block of
+  another shape; it keeps the source success on two of the three targets. Against two
+  benchmarks, it is clearly ahead of a scaled-down LAPA labeler on the blue block and level
+  elsewhere, with a fifth of its parameters, and one round of iterative BCO adds 5.6 points
+  on that block, from one seed of three. Adapting the IDM to each target with DANN did not
+  help: in one seed it made the labels three to four times worse.
 \end{abstract}
+
+\todo{Team, ideas from the review:
+\begin{itemize}
+    \item Story agreed by the team: the IDM labeler (b) is our method; DANN (c) is an attempted extension that did not help; iterative BCO (g) and LAPA (h) are benchmarks we compare ours against. The abstract, headings, tables, Introduction, Discussion and the single Conclusion follow
+  it; keep your text consistent with it (no per-method conclusions).
+  \item Length: the main text has about 6,960 words (\texttt{texcount}, text without
+  captions, headings or these notes), 5 tables and 4 figures; the limit is about 8,000.
+  LAPA (h), method and results: about 350 words (Zheng). Per-seed tables and detail go
+  to the appendix.
+  \item Zheng: check the LAPA sentence of the abstract against your results.
+\end{itemize}}
 
 \section{Introduction}
 % C1: define the application.
@@ -75,115 +90,130 @@
 
 \paragraph{Application (C1).}
 Warehouse and home robots meet new items constantly. A robot arm that already manipulates
-one object should learn to handle a new one without anyone operating the robot again.
-We study this for a tabletop pick-and-place task in the OCBench simulator
-\citep{ocbench2026}, built on MuJoCo \citep{todorov2012mujoco}: a UR5e arm with a Robotiq
-gripper picks up a block and places it inside a goal square, seeing the scene only
-through three RGB cameras (Figure~\ref{fig:scene}).
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[height=0.78\textheight,keepaspectratio]{../scene.png}
-  \caption{Initial state of every object from the same seed, seen by the front, side and
-  wrist cameras. The gray square is the goal.}
-  \label{fig:scene}
-\end{figure}
+one object should learn to handle a new one without anyone operating the robot again, from
+videos of the new object alone, such as videos generated by a video world model
+\citep{jang2025dreamgen}, which have frames but no motor commands. We study this for a
+tabletop pick-and-place task in the OCBench simulator \citep{ocbench2026}, built on MuJoCo
+\citep{todorov2012mujoco}: a UR5e arm with a Robotiq gripper picks up a block and places
+it inside a goal square, seeing the scene only through three RGB cameras
+(Figure~\ref{fig:scene}). Rendered videos of each new object, with their actions withheld,
+stand in for such videos.
 
 \paragraph{Why a solution is needed (C3).}
 Visuomotor policies such as ACT \citep{zhao2023act} and Diffusion Policy
 \citep{chi2023diffusionpolicy} imitate images paired with motor commands. Acquiring such
 pairs is costly because it requires operating the robot: 50 people took a year to collect
-the 76k teleoperated demonstrations of DROID \citep{khazatsky2024droid}. With limited
-coverage, a policy that meets an unfamiliar situation may output an erroneous action, and
-errors compound during execution, moving the robot further from its training data
-\citep{zhao2023act}. Videos are far cheaper than paired data: they can be recorded
-without logging commands, and world models can now generate them
-\citep{jang2025dreamgen}. The open question is how to turn videos into supervision for a
-policy that must output motor commands.
+the 76k teleoperated demonstrations of DROID \citep{khazatsky2024droid}, and even ALOHA, a
+rig designed to be low-cost, still costs under \$20k \citep{zhao2023act}. Without new
+demonstrations, a policy can fail on a near copy of its object: our source-only ACT
+reaches 90.7\% on a red cube and 0.3\% on the same cube in blue
+(Section~\ref{sec:results}). Videos are cheaper than paired data: they can be recorded
+without logging commands, and world models can now generate them \citep{jang2025dreamgen}.
+The open question is how to turn videos into supervision for a policy that must output
+motor commands.
 
 \paragraph{Related work.}
 The standard recipe trains an \emph{inverse dynamics model} (IDM) on transitions with
-known actions, uses it to label observation-only demonstrations, and clones the result:
-behavioral cloning from observation \citep{torabi2018bco}, scaled to internet video by
-VPT \citep{baker2022vpt} and to video generated by world models by DreamGen
-\citep{jang2025dreamgen}. \citet{morin2026idmssil} analyse why this is sample efficient
-with few labels and name unlabeled data from a different environment as future work;
-this is our setting. \citet{kim2023givinghand} label human eye-in-hand videos with an
-IDM trained on robot play. A second line avoids explicit pseudo-actions by learning
-latent actions or motion representations from videos
-\citep{ye2025lapa,collins2025amplify,nikulin2025laom}; these methods need larger models
-and data than this project allows. When the videos show a new object, the IDM is applied
-outside its training distribution. Unsupervised domain adaptation addresses this
-shift by aligning source and target features, adversarially in DANN
-\citep{ganin2016dann} and its successors \citep{tzeng2017adda,long2018cdan}. Alignment
-has been applied to the policy's encoder for visuomotor transfer
-\citep{cheng2025gda,kato2026udail}, but \citet{cheng2025gda} require action-labeled
-target demonstrations. Two warnings apply to our design: invariant features can hurt
-when the label distribution differs between domains \citep{zhao2019invariant}, and
-adversarial alignment was designed for classification and is weaker for regression
-\citep{nejjar2023daregram}. We found no work that adapts an IDM adversarially to
-pseudo-label action-free videos of a new object for the same robot; we frame this as a
-controlled study and not as a new method.
+known actions, uses it to label observation-only demonstrations, and clones the result.
+This is behavioral cloning from observation (BCO) \citep{torabi2018bco}; its iterative
+variant also updates the IDM, and then the policy, with the agent's own rollouts. VPT
+\citep{baker2022vpt} scaled the recipe to internet video and DreamGen
+\citep{jang2025dreamgen} to video generated by world models; our method (b) is this
+labeling step, studied in a controlled setting. \citet{morin2026idmssil} analyse why this
+is sample efficient with few labels and name unlabeled data from a different environment
+as future work; this is our setting. \citet{kim2023givinghand} label human eye-in-hand
+videos with an IDM trained on robot play. A second line avoids explicit pseudo-actions by
+learning latent actions or motion representations from videos
+\citep{ye2025lapa,collins2025amplify,nikulin2025laom}, at the cost of pretraining an
+additional model on the videos, a 7B vision-language-action model in LAPA
+\citep{ye2025lapa}. For a change of appearance alone, augmenting the labeled images
+\citep{laskin2020rad} needs no target data; we run it as baseline (e). A new object puts
+the IDM outside its training distribution; unsupervised domain adaptation aligns source
+and target features, adversarially in DANN \citep{ganin2016dann} and its successors
+\citep{tzeng2017adda,long2018cdan}. Alignment has been applied to the policy's encoder for
+visuomotor transfer \citep{cheng2025gda,kato2026udail}, but \citet{cheng2025gda} require
+action-labeled target demonstrations. Two warnings apply to such an adaptation: invariant
+features can hurt when the label distribution differs between domains
+\citep{zhao2019invariant}, and adversarial alignment was designed for classification and
+is weaker for regression \citep{nejjar2023daregram}. We found no work that adapts an IDM
+adversarially to pseudo-label action-free videos of a new object for the same robot; we
+attempted it (c) and report it as a negative result. Our contribution is a controlled
+study of the IDM recipe itself on new objects, not a new method.
 
 \paragraph{Problem (C2, high level).}
-Labeled demonstrations (images and actions) exist only for a \emph{source} object.
-For each \emph{target} object there are only videos. We want one image-only policy per
-target that succeeds on the target without losing the source, and we ask whether
-adapting the IDM to the target before labeling its videos helps.
+Labeled demonstrations (images and actions) exist only for a \emph{source} object. For
+each \emph{target} object there are only videos. We want one image-only policy per target
+that succeeds on the target without losing the source. We ask whether such videos, labeled
+by an IDM trained on the source, can teach the policy a new object; we also test whether
+adapting the IDM to the target first helps.
+
+\paragraph{Approach.}
+Our method (b) labels the target videos with an IDM trained on the 300 source
+demonstrations plus 100 with a turned grasp that no policy sees; the original ACT then
+trains on the source demonstrations and the labeled videos (Figure~\ref{fig:pipeline}).
+ACT never changes: every method changes only the data it trains on. We place our method
+between the source-only policy (a), colour augmentation of the source data (e) and an
+oracle trained with the true target actions (d), and benchmark it against two existing
+methods that also learn from the videos (Section~\ref{sec:alternatives}): iterative BCO
+(g), which needs the policy to act on the target, and the latent-action model of LAPA
+\citep{ye2025lapa}, scaled down, with an action decoder of ours, used as a labeler (h). We
+also attempted to adapt the IDM to each target with DANN before labeling (c); it did not
+help (Section~\ref{sec:dann}).
 
 \paragraph{Scope.}
-The source is a $6 \times 6 \times 6$~cm red cube. Targets are (A) a blue cube of the
-same size (appearance), (B) a $9 \times 6 \times 6$~cm red block (geometry, same grasp
-width), (C) a $9 \times 7 \times 6$~cm red block (geometry and grasp width), (D) a blue
-version of C and (E) B's block lying across the gripper, which must be grasped with a
-$90^\circ$ turn (behaviour). E was added after the results of the augmentation baseline
-(Section~\ref{sec:targetE}). Robot, cameras, lighting and task stay fixed. Human videos,
-large pretrained models and real robots are out of scope. This draft has the source-only
-baseline and the augmentation baseline on every object, the oracle for every target, and
-the unadapted IDM (b) on A, D and E. B and C leave no usable gap for a method that uses
-target videos (Section~\ref{sec:results}), so (b) is not run on them. DANN (c) adapts the
-IDM to A, D and E; a rule fixed before measuring trains its policies only where its labels
-beat those of (b), which happened on no target. We still trained its policies on one seed,
-a departure from that rule (Section~\ref{sec:dann}). Iterative BCO (g) runs on D only: round 1 on
-three seeds, round 2 on seeds 0 and 1 (Section~\ref{sec:bco}).
+The source is a red $6 \times 6 \times 6$~cm cube. The targets (Figure~\ref{fig:scene})
+change its appearance (A, a blue cube), its geometry (B and C, red blocks 9~cm long), both
+(D, a blue C) or the behaviour (E, B's block rotated by $90^\circ$, which must be grasped
+turned). Robot, cameras, lighting and task stay fixed; human videos, large pretrained
+models and real robots are out of scope. B and C leave no usable gap for a method that
+uses target videos (Section~\ref{sec:results}), so (b), (c) and (h) run on A, D and E, and
+iterative BCO (g) on D only.
 
 \subsection{Constraints}
 % C4.
-Table~\ref{tab:requirements} lists the requirements the design must satisfy (C4). R1--R3
-define the supervision contract and hold by construction; R4 and R5 are the outcome
-targets; R6 is the real-time condition. R6 was restated when the control rate changed
-(Section~\ref{sec:solution}): the policy is queried at every 10~Hz control step, so one
-call must finish within the 100~ms control period.
+Table~\ref{tab:requirements} lists the requirements the design must satisfy (C4). Each
+follows from the application. R1 is the setting itself: the videos carry no actions. R2
+gives every policy the same labeled data, so methods differ only in what they add. R3
+keeps every model usable where only images exist: the target videos contain frames only,
+and a real robot has no simulator state. R4 compares target success with the oracle's,
+because each object allows a different maximum; R5 requires that the robot still handles
+the object it already knew. R6 is the real-time condition. The thresholds were fixed in
+the proposal, before any result. R6 was restated when execution moved to 10~Hz with
+temporal ensembling (Table~\ref{tab:deviations}, appendix): the policy is queried at every control
+step, so one call must finish within the 100~ms period.
 
 \begin{table}[t]
-  \caption{Requirements (C4) and their status in this draft. R4 and R5 are filled for
-  the augmentation baseline (e) and the unadapted IDM (b), for (c) on its single
-  seed (Section~\ref{sec:dann}) and for (g) on D, round 1 (three seeds) and round 2
-  (two seeds) (Section~\ref{sec:bco}).}
+  \caption{Requirements (C4) and their status. R4 and R5: (e) and (b) by 95\% bootstrap
+  intervals; (c) and (h) (one seed, Sections~\ref{sec:dann} and~\ref{sec:lapa}) and (g)
+  (D only, Section~\ref{sec:bco}) by point estimates.}
   \label{tab:requirements}
   \centering
   \small
-  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.5cm}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{3.5cm}@{}}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.5cm}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
     \toprule
     ID & Requirement & Definition & Target & Status \\
     \midrule
     R1 & Supervision & Target data are RGB frames only & Zero target labels &
-      Met by design: target labels come from images; the label filter reads labels only;
-      (g) adds its own interaction with D \\
+      Met: target labels come from images only; the label filter reads labels
+      only. Exception (g): its IDM also trains on the policy's own rollouts on D, with the
+      actions it sent, never the expert's (Table~\ref{tab:deviations}, appendix) \\
     R2 & Label budget & Labeled source demonstrations, identical for every method &
       100; 300 if the source-only policy is below 80\% in source validation &
-      Decided: 300 (100 demonstrations reach 37\% in validation) \\
+      Decided: 300 (100 demonstrations reach 37\% in validation); the labelers
+      also use 100 turned source demonstrations that no policy sees \\
     R3 & Inputs & No simulator state in any learned model & Images only &
       Met: IDM sees images only; policy robot state zeroed \\
     R4 & Target & Success gain over the source-only policy on each target, as a fraction
       of the oracle's gain & $\geq 50\%$ of the gap &
-      (e): Table~\ref{tab:r4}; (b): met on A, D, E; (c), seed 0: not met; (g): met on D (0.96; round 2, 0.88) \\
+      (e): met on A, D (1.15, 0.72); not on E (0.00); (b): met on A, D, E (0.97, 0.90, 1.07); (c), seed 0: not met; (g): met on D (0.96; round 2, 0.88); (h), seed 0: met on A, D, E
+      (1.04, 0.67, 1.04) \\
     R5 & Retention & Drop in source success after adding target data & $\leq 10$ points &
       (e): no drop (95.0\%); (b): met on A, D; not on E (71.0\%); (c), seed 0: met on A, D;
-      not on E (63\%); (g): no drop (97.0\%; round 2, 99.0\%) \\
+      not on E (63\%); (g): no drop (97.0\%; round 2, 99.0\%); (h), seed 0: met on A, D; not on
+      E (80\%) \\
     R6 & Real time & Policy inference per call, within one 10~Hz control step (IDM
-      offline) & $< 100$~ms & Met: 10 to 18~ms (95th percentile) in every test run, 25 to
-      39~ms for (g) on a T4, 10 to 25~ms for (c), seed 0, on a laptop GPU \\
+      offline) & $< 100$~ms & Met (95th percentile): 10 to 18~ms for (a), (b), (d), (e) and 10 to 25~ms for (c), seed 0,
+      on a laptop GPU; 25 to 39~ms for (g) on a T4; (h): \todo{latency (Zheng)} \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -191,68 +221,82 @@ call must finish within the 100~ms control period.
 \section{Methods}
 
 \subsection{Problem formulation}
+\label{sec:formulation}
+
 % C2 in detail.
-An episode is a sequence of observations $o_t$ (three RGB images) and actions
-$a_t \in \mathbb{R}^7$ (six arm joints and the gripper). The source dataset contains
-labeled transitions, $\mathcal{D}_S = \{(o_t, a_t, o_{t+1})\}$, from $N_S$ demonstrations
-of the source object. Each target $T \in \{\mathrm{A, B, C, D, E}\}$ has only videos,
+An episode is a sequence of observations $o_t$ (three RGB images) and actions $a_t \in
+\mathbb{R}^7$ (six arm joints and the gripper). The source dataset contains labeled
+transitions, $\mathcal{D}_S = \{(o_t, a_t, o_{t+1})\}$, from $N_S = 300$ demonstrations of
+the source object. Each target $T \in \{\mathrm{A, B, C, D, E}\}$ has only videos,
 $\mathcal{D}_T = \{o_t\}$. Source and target share the robot, the cameras, the task and
-the expert's strategy; they differ in the object's appearance or geometry, so the
-observation distribution shifts and, for geometry changes, the action distribution may
-shift as well. For target E it must: the grasp is turned.
+the scripted expert; they differ in the object's appearance, geometry or both
+(Figure~\ref{fig:scene}). The observation distribution therefore shifts, and with geometry
+the action distribution may shift too; for E it does, because the grasp is turned.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/scene_objects.png}
+  \caption{Initial state of every object from the same seed, seen by the front, side and
+  wrist cameras. Solid frame: the source, with labeled demonstrations; dashed frames: the
+  targets A--E, videos only. Yellow boxes mark the object; the gray square is the goal.}
+  \label{fig:scene}
+\end{figure}
 
 We seek, for each target, an image-only policy $\pi_T(a_{t:t+H} \mid o_t)$ that predicts a
-chunk of $H$ future actions. Let $s(\pi, X)$ be the closed-loop success rate of policy
-$\pi$ on object $X$. Three reference policies anchor the requirements: $\pi_a$ trained
-on $\mathcal{D}_S$ only, $\pi_d$ trained on $\mathcal{D}_S$ plus the target with its
-true actions (oracle), and the candidate $\pi_T$ trained on $\mathcal{D}_S$ plus
-pseudo-labeled $\mathcal{D}_T$. R4 and R5 are
+chunk of $H = 20$ future actions. Let $s(\pi, X)$ be the closed-loop success rate of
+policy $\pi$ on object $X$. Two reference policies anchor the requirements: $\pi_a$,
+trained on $\mathcal{D}_S$ only, and the oracle $\pi_d$, trained on $\mathcal{D}_S$ plus
+the target with its true actions. The candidate $\pi_T$ trains on $\mathcal{D}_S$ plus the
+target videos labeled by a model $f$, $\hat{a}_t = f(o_t, o_{t+1})$, that never reads an
+expert action of the target; the methods differ in what $f$ sees. R4 and R5 are
 \begin{align}
   \text{R4:}\quad & G_T = \frac{s(\pi_T, T) - s(\pi_a, T)}{s(\pi_d, T) - s(\pi_a, T)} \geq 0.5,
   \label{eq:r4} \\
   \text{R5:}\quad & s(\pi_a, S) - s(\pi_T, S) \leq 0.10 .
   \label{eq:r5}
 \end{align}
-R4 is inconclusive for a target if the oracle does not exceed the source-only policy,
-$s(\pi_d, T) \leq s(\pi_a, T)$. True target actions are used only to train the oracle
-and to evaluate pseudo-label error; they never select a model (R1).
+$G_T$ places a method on a scale where 0 is the source-only policy and 1 the oracle; a
+value above 1 beats the oracle. R4 is inconclusive for a target if the oracle does not
+exceed the source-only policy, $s(\pi_d, T) \leq s(\pi_a, T)$, and uninformative if the
+oracle's gain is within the seed spread of the source-only policy (B). True target actions
+train only the oracle and measure pseudo-label error; they never select a checkpoint or an
+IDM (R1). Three decisions they informed are disclosed: the turned source demonstrations
+(Section~\ref{sec:targetE}), the label filter (Section~\ref{sec:solution}) and whether to
+train DANN policies (Section~\ref{sec:dann}).
 
 \subsection{Datasets and resources}
+\todo{Data owner, ideas from the review:
+\begin{itemize}
+  \item Table~\ref{tab:objects} has no row for F (E in blue, 200 videos, seeds from 700,000, evaluation only), and the turned collection also trains the decoder of (h).
+\end{itemize}}
 \label{sec:data}
 % C5.
 All data are generated by us in simulation; no licensing or ethics constraints apply.
 
 \paragraph{Scene and task.}
-We use OCBench's visual single-block task (\texttt{visual-block-cpu-lite-single-task1-v0})
-through our fork of the simulator, which adds object colours and sizes, a visible goal
-and reproducible initial states. A dark-gray 12~cm square marks the fixed goal. An episode
-succeeds when the whole object is inside the square, resting on the table, released and
-still for 1~s; the time limit is 200 control steps (20~s). The object starts uniformly in
-a $20 \times 20$~cm area beside the goal with its yaw fixed at 0, and the arm always
-starts from the same pose. The 12~cm side was chosen from the expert's own precision: 97\%
-of its resting placements fit fully inside a 12~cm square, against 60\% for 8~cm (200
-episodes).
+We use OCBench's visual single-block task\footnote{\texttt{visual-block-cpu-lite-single-task1-v0}.}
+through our fork of the simulator, which adds object colours and sizes, a visible goal and
+reproducible initial states. An episode succeeds when the whole object rests, released and
+still for 1~s, inside a dark-gray 12~cm goal square; the limit is 200 control steps
+(20~s). The object starts uniformly in a $20 \times 20$~cm area beside the goal with its
+yaw fixed at 0, and the arm always starts from the same pose. The 12~cm side fits 97\% of
+the expert's placements (60\% for 8~cm).
 
 \paragraph{Observations and actions.}
-Each control step (10~Hz) stores one $224 \times 224$ RGB image from each of the front,
-side and wrist cameras. OCBench actions are seven values in $[-1, 1]$: six arm-joint
-increments and one gripper-opening increment, each added to the current measured
-position. Simulator state (joint positions and velocities) is stored for replay,
-evaluation and label conversion, but is never an input of a learned model (R3).
+Each control step (10~Hz) stores a $224 \times 224$ RGB image from the front, side and
+wrist cameras. OCBench actions are seven increments in $[-1, 1]$, six for the arm joints
+and one for the gripper opening. Simulator state is stored for replay, evaluation and
+label conversion, but no learned model sees it (R3).
 
 \paragraph{Objects.}
-Only the manipulated object changes between domains (Table~\ref{tab:objects}); robot,
-cameras, goal, initial states and expert settings are shared. Blocks lie with their 9~cm
-side along $x$ (along $y$, the closing direction of the gripper, for E), and success
-requires the whole block inside the 12~cm square. The gripper
-opens 8.5~cm, so the expert grasps every block across its shorter side, which leaves
-1.25~cm of clearance per side for a 6~cm object and 0.75~cm for a 7~cm one. Targets C and
-D are grasped 2~cm above the centre: at centre height the gripper linkage hits a 7~cm
-block, and 47\% of episodes needed a second grasp attempt, against 12\% when grasping
-higher (the same rate as the source). For E the shorter side lies along $x$, so the expert
-turns the grasp by $90^\circ$ (Figure~\ref{fig:targetE}); its success is lower (93.9\%)
-because the placed block ends $0.8 \pm 0.3$~cm off-centre along $y$, where the 9~cm side
-has 1.5~cm of room. Failed attempts are not kept.
+Only the manipulated object changes between domains (Table~\ref{tab:objects}). Blocks lie
+with their 9~cm side along $x$ (along $y$, the gripper's closing direction, for E). The
+gripper opens 8.5~cm, so the expert grasps every block across its shorter side, with
+1.25~cm of clearance per side for a 6~cm object and 0.75~cm for a 7~cm one. C and D are
+grasped 2~cm above the centre, which lowers second grasp attempts from 47\% to 12\%, the
+source's rate. E needs the grasp turned by $90^\circ$ (Figure~\ref{fig:targetE}); its
+expert succeeds less often (93.9\%) because the placed block ends $0.8 \pm 0.3$~cm
+off-centre along $y$, where the 9~cm side leaves 1.5~cm. Failed attempts are not kept.
 
 \begin{figure}[t]
   \centering
@@ -270,7 +314,7 @@ has 1.5~cm of room. Failed attempts are not kept.
   \label{tab:objects}
   \centering
   \small
-  \begin{tabular}{@{}lllrrr@{}}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrr@{}}
     \toprule
     Object & Shape (cm), colour & Changes & Episodes & Seeds from & Expert success \\
     \midrule
@@ -283,64 +327,67 @@ has 1.5~cm of room. Failed attempts are not kept.
     E & $6 \times 9 \times 6$, red & Behaviour & 200 & 500,000 & 93.9\% \\
     Source, turned & $6 \times 6 \times 6$, red & (IDM only) & 100 & 600,000 & 100\% \\
     \bottomrule
-  \end{tabular}
+  \end{tabular*}
 \end{table}
 
 \paragraph{Collections and seeds.}
-Demonstrations come from OCBench's scripted expert. Every episode has its own seed,
-which fixes the initial state and the expert's random choices; failed attempts are
-discarded and recorded. Seed ranges do not overlap: each collection has its own
-(Table~\ref{tab:objects}), validation rollouts use seeds from 900,000 and test rollouts
-from 1,000,000. The same seed gives the same initial object and arm state for every
-object, so all methods are evaluated from identical initial states, and no evaluation
-start is a training start. We verified that stored episodes replay exactly from their
-actions.
+Every episode has its own seed, which fixes the initial state and the expert's random
+choices. Seed ranges do not overlap: each collection has its own (Table~\ref{tab:objects}),
+validation rollouts start at 900,000 and test rollouts at 1,000,000. A seed gives the same
+initial state for every object, so all methods are evaluated from identical states, none
+of them a training start. Stored episodes replay exactly from their actions.
 
 \paragraph{Deterministic against stochastic demonstrations.}
-Stock OCBench demonstrations are deliberately varied: the cube has a random yaw, and the
-expert moves at a random speed and takes deliberate detours. We collected both this
-\emph{stochastic} variant and a \emph{deterministic} one (yaw fixed at 0, no detours,
-fixed speed), with the same seeds. The same unmodified ACT, trained on 300 source
-demonstrations with one seed, reached 99\% test success on the deterministic data and
-53\% on the stochastic data (Section~\ref{sec:earlier}). Evaluating the stochastic policy
-from fixed-yaw starts gave 71\% in validation, so about 18 points of the gap come from
-the harder initial states and about 27 from the variability of the demonstrations. We
-therefore fixed the deterministic data as the project data for every method and object,
-before running any method that uses target videos: the research question concerns the
-transfer between objects, and a source-only policy that fails half the time on its own
-object would leave no room to measure retention (R5) or a meaningful oracle gap (R4).
-The stochastic collections are kept as a reference.
+Stock OCBench demonstrations vary the cube's yaw and the expert's speed, with deliberate
+detours. With the same seeds we also collected a \emph{deterministic} variant (yaw 0,
+fixed speed, no detours). The same ACT, trained on 300 source demonstrations (one seed),
+reached 99\% test success on it and 53\% on the stochastic data
+(Appendix~\ref{sec:earlier}); from fixed-yaw starts the stochastic policy reached 71\% in
+validation, so about 18 points of the gap come from the initial states and 27 from the
+demonstrations. We fixed the deterministic data for every method before any method used
+target videos: a source-only policy that fails half the time on its own object leaves no
+room to measure R4 or R5.
 
 \paragraph{No grasp turns.}
-The first deterministic collections kept one more source of variation: the stock expert
-turns its grasp by $90^\circ$ in 30\% of cube episodes. It can never do so for a block,
-because 9~cm does not fit the gripper, so the source and target B would have differed in
-more than geometry. We removed the turn for every object and recorded all six collections
-again with the same seeds. Target E, added later, is the one object that is always
-grasped turned. The rest of the expert's grasp randomness stays (a pick hold,
-about 1~cm of contact jitter, second attempts). This change was made after the R2 result
-below, which is a deviation from fixing the protocol before any result; the label budget
-was not revisited.
+The stock expert also turns its grasp by $90^\circ$ in 30\% of cube episodes, which a 9~cm
+block never allows, so source and B would have differed in more than geometry. We removed
+the turn for every object and recorded all collections again with the same seeds; E, added
+later, is always grasped turned. The rest of the grasp randomness stays (a pick hold,
+about 1~cm of contact jitter, second attempts). The change came after the R2 result, a
+deviation from fixing the protocol first; R2 was not revisited.
 
 \paragraph{Resources.}
 Episodes are public on the Hugging Face Hub
-(\url{https://huggingface.co/datasets/Autobrik/ecse552-ocbench-block}); training
-downloads a pinned revision, and checkpoints are published in companion model
-repositories. A LeRobot copy \citep{cadene2024lerobot} serves the online visualizer.
-Policies train on Modal with one NVIDIA A10G GPU, about 2 to 3.5~h per ACT run (5~h with
-augmentation, which runs in ACT's single data-loading process), with curves
-logged to Weights~\&~Biases. Rendering and rollouts run on a local GPU. The code is at
+(\url{https://huggingface.co/datasets/Autobrik/ecse552-ocbench-block}); training downloads
+a pinned revision, checkpoints are published in companion model repositories, and a
+LeRobot copy \citep{cadene2024lerobot} serves the online visualizer. Policies train on one
+NVIDIA A10G GPU on Modal, 2 to 3.5~h per ACT run (5~h with augmentation), logged to
+Weights~\&~Biases; rendering and rollouts run on a local GPU. Code:
 \url{https://github.com/BrikHMP18/ecse-552-project}.
 
 \subsection{Designed solution and implementation}
 \label{sec:solution}
 % C6.
-The pipeline has three stages: (1) train an IDM on labeled source transitions (for (c),
-adapting it to the target with DANN); (2) label the target videos with the IDM; (3) train an
+The pipeline has three stages: (1) train an IDM on labeled source transitions (the attempt
+(c) also adapts it to the target with DANN); (2) label the target videos with the IDM; (3) train an
 image-only ACT policy on source demonstrations plus pseudo-labeled target videos. One
-policy is trained per target. IDM and policy share no weights.
+policy is trained per target. IDM and policy share no weights (Figure~\ref{fig:pipeline}).
+
+\begin{figure}[t]
+  \centering
+  \input{figures/pipeline.tex}
+  \caption{Our method. (a) The IDM learns actions from the labeled source demonstrations
+  (1), labels every target video (2), and ACT trains on the source demonstrations and the
+  labeled videos (3). The DANN discriminator (gray, dashed) is the attempted extension (c).
+  (b) The IDM: each camera's two frames and their difference enter a shared ResNet-18; an
+  MLP regresses the action. (c) The policy: the original ACT \citep{zhao2023act}, with the
+  robot state set to zero.}
+  \label{fig:pipeline}
+\end{figure}
 
 \paragraph{Inverse dynamics model.}
+\todo{Gonzalo: the IDM is your part (method, label filter, its results and the results of
+(b)); its detail tables are in the appendix.}
 The IDM $f_\theta$ predicts the action between two consecutive observations,
 $\hat{a}_t = f_\theta(o_t, o_{t+1})$. A convolutional encoder shared across cameras embeds
 both frames and their difference, which exposes motion and suppresses static appearance;
@@ -367,7 +414,8 @@ a turned grasp (Section~\ref{sec:targetE}); choosing an IDM per target by its la
 would use target actions (R1). The policy with training seed $k$ uses the labels of the
 IDM with seed $k$, so the spread across seeds includes the IDM's.
 
-\paragraph{Domain-adversarial adaptation.}
+\paragraph{Attempted extension: domain-adversarial adaptation (c).}
+
 Following DANN \citep{ganin2016dann}, a domain discriminator $d_\phi$ receives the IDM's
 features $h_\theta$ for source and target frame pairs and is trained with binary
 cross-entropy to tell them apart. A gradient reversal layer makes the encoder maximize
@@ -391,7 +439,9 @@ episodes of each target's 200 videos; the other 40 only measure the discriminato
 $\lambda = 0$ (the control of Section~\ref{sec:dann}) the encoder receives no gradient from
 the discriminator, but its batches are still mixed, so it is not the IDM of (b).
 
-\paragraph{Iterative BCO.}
+\paragraph{Benchmark: iterative BCO (g).}
+\todo{Myriam: DANN and iterative BCO are your part; their detail tables are in the
+appendix.}
 Method (g) is BCO($\alpha$) \citep{torabi2018bco} on top of (b), which is its round 0: the
 policy acts, its own transitions go back into the IDM, and the IDM relabels the target
 videos. In round $r$, for each seed $s$ separately: (1) policy $\pi_{r-1}$ runs 200
@@ -407,37 +457,40 @@ included, was fixed before any run and not tuned. Letting the policy act on the 
 a departure from the proposal, agreed by the team before the runs: the IDM still sees
 images only, and the stored actions of the D videos are never read.
 
+\paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
+\todo{Zheng: method (h): the LAQ of \citet{ye2025lapa} scaled down (44.8M parameters), the
+action decoder $g$ trained on the labeled source demonstrations, labels in the IDM's
+format, one seed.}
+
 \paragraph{Policy.}
-The policy is the original ACT \citep{zhao2023act}, run from the authors' code without
-modification through a thin adapter. ACT is a conditional VAE: a ResNet-18 backbone per
-camera feeds a transformer encoder (4 layers) and decoder (7 layers, 8 heads, hidden
-size 512, feed-forward size 3,200) that outputs a chunk of $H = 20$ actions (2~s); a
-separate encoder maps the action chunk to a 32-dimensional latent $z$ during training,
-and $z = 0$ at test time. The loss is
+The policy is the original ACT \citep{zhao2023act}, run from the authors' code through a
+thin adapter. ACT is a conditional VAE: a ResNet-18 per camera feeds a transformer encoder
+(4 layers) and decoder (7 layers, 8 heads, hidden size 512, feed-forward 3,200) that
+outputs a chunk of $H = 20$ actions (2~s); in training a separate encoder maps the chunk to
+a 32-dimensional latent $z$, set to 0 at test. The loss is
 \begin{equation}
   \mathcal{L}_{\text{ACT}} = \big\| \hat{a}_{t:t+H} - a_{t:t+H} \big\|_1 +
   \beta \, D_{\mathrm{KL}}\big( q(z \mid a_{t:t+H}, o_t) \,\|\, \mathcal{N}(0, I) \big),
   \qquad \beta = 10 .
 \end{equation}
-We keep the hyperparameters of the ACT repository (batch size 8, learning rate
-$10^{-5}$, weight decay $10^{-4}$, 2,000 epochs). The only change is that the robot-state
-input is set to zero, so the policy sees images only (R3).
+We keep the hyperparameters of the ACT repository (batch 8, learning rate $10^{-5}$, weight
+decay $10^{-4}$, 2,000 epochs); the only change is a zero robot-state input, so the policy
+sees images only (R3).
 
 \paragraph{Actions and execution.}
-Policies are trained on absolute joint targets, computed from the stored increments and
-joint positions: $q^{\ast}_t = q_t + a_t \odot c$ for the arm, with $c$ the simulator's
-per-joint scale, and the clipped opening for the gripper. A low-level controller converts
+Policies are trained on absolute joint targets, $q^{\ast}_t = q_t + a_t \odot c$ for the arm \todo{Notation: $a_t$ here are increments,
+elsewhere absolute targets; rename the increments $\delta_t$.}, with $c$ the simulator's
+per-joint scale, and the clipped opening for the gripper; a low-level controller converts
 each target back into the increment the simulator expects. At test time the policy is
-queried at every step and the overlapping chunks are combined by ACT's temporal
-ensembling: the executed target is $\sum_i w_i \hat{q}^{(i)}_t / \sum_i w_i$ with
+queried at every step and ACT's temporal ensembling averages the overlapping chunks: the
+executed target is $\sum_i w_i \hat{q}^{(i)}_t / \sum_i w_i$ with
 $w_i = \exp(-k\,i)$, $k = 0.01$, where $i = 0$ is the oldest prediction for step $t$.
 
 \paragraph{Training on several collections.}
-For the methods that use a target, a run's episodes are the source demonstrations
-followed by the target episodes, with true actions for the oracle and IDM pseudo-labels
-otherwise; ACT's 80/20 split is drawn over all of them. Pseudo-labels use the policy's own
-action space (absolute joint targets and gripper opening), and the exporter never reads
-the stored actions or states of a pseudo-labeled episode (R1, R3).
+A run's episodes are the source demonstrations followed by the target episodes, with true
+actions for the oracle and IDM pseudo-labels otherwise; ACT's 80/20 split is drawn over all
+of them. The exporter never reads the stored actions or states of a pseudo-labeled episode
+(R1, R3).
 
 \paragraph{Label filter.}
 A pseudo-labeled episode is discarded when its labels move an arm joint by more than
@@ -447,13 +500,826 @@ The rule reads the labels only (R1) and was fixed before any policy was trained 
 the policy without it is run on E as an ablation.
 
 \paragraph{Deviations from the proposal.}
-Table~\ref{tab:deviations} lists the decisions that differ from the proposal. Most
-follow from one finding: our first policy, a reimplementation of ACT with the proposal's
-settings (joint increments, open-loop chunks, stochastic data), did not exceed 49\%
-validation success on the source cube (Section~\ref{sec:whatwentwrong}). We replaced it
-with the original ACT and adopted its conventions.
+Table~\ref{tab:deviations} (appendix) lists the decisions that differ from the proposal. Most follow
+from one finding: our first policy, a reimplementation of ACT with the proposal's settings,
+did not exceed 49\% validation success on the source cube
+(Section~\ref{sec:whatwentwrong}), so we adopted the original ACT and its conventions.
+
+\subsection{Evaluation}
+\label{sec:evaluation}
+% C7: splits, metrics, and evaluation protocol.
+The protocol was fixed in the repository's configuration before any result.
+
+\paragraph{Splits.}
+Source demonstrations are split by episode, 80\% for training and 20\% for validation
+(ACT's random split); 50 held-out source demonstrations (seeds 50,000+) serve only the
+IDM's test error. Closed-loop validation and test rollouts use disjoint seed ranges shared
+by all methods and objects (900,000+ and 1,000,000+).
+
+\paragraph{Checkpoint selection.}
+Each ACT run saves the lowest-validation-loss checkpoint (\emph{best}) and the final one
+(\emph{last}); 100 validation rollouts on the \emph{source} object pick the more
+successful, ties going to \emph{best}. Selection never uses target actions or target
+success (R1); the R2 decision uses the same rollouts.
+
+\paragraph{Test.}
+Each selected checkpoint is evaluated once, with 100 test rollouts per object from the same
+initial states for every method. Each method has three training seeds; we report the mean
+and standard deviation across seeds and, for each success rate, the 95\% Wilson interval
+($k$ successes in $n$ rollouts, $\hat{p} = k/n$, $z = 1.96$):
+\begin{equation}
+  \frac{\hat{p} + \frac{z^2}{2n} \pm z \sqrt{\frac{\hat{p}(1 - \hat{p})}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}} .
+\end{equation}
+GPU rendering is not bit-exact, so rerunning the same seeds changes some outcomes
+(Section~\ref{sec:discussion}).
+
+\paragraph{Metrics.}
+(i) Success rate on each target and on the source, which give R4 (Eq.~\ref{eq:r4}) and R5
+(Eq.~\ref{eq:r5}). (ii) Latency per policy call during rollouts, after warm-up, as the
+95th percentile (R6). (iii) IDM error per action component on held-out source transitions
+and, as a diagnostic only, pseudo-label error on the target videos. (iv) Failed rollouts,
+classified as never lifted, placed just outside the goal, lifted and ended far, or inside
+but not released.
+
+\subsection{Baselines, benchmarks and the attempted extension}
+\label{sec:alternatives}
+% C8: baselines, all run on our own data.
+All alternatives are run on our own data with the same ACT architecture, training budget
+and evaluation (Table~\ref{tab:methods}). Methods (a) and (d) anchor R4: the source-only
+floor and the oracle with true target actions. Comparing (b) and (c) isolates the
+effect of adapting the IDM, since they differ only in how the IDM is trained. Method (e) tests whether
+target videos are needed at all: it is the baseline with every training sample augmented
+\citep{laskin2020rad}. The first setting, fixed before its results, jitters brightness,
+contrast and saturation by $\pm 30\%$, draws the hue over the full circle so that the red
+cube takes every colour, and shifts the image by up to 4 of 224 pixels; one random draw is
+applied to the three cameras alike (Figure~\ref{fig:augment}, appendix). Validation and test images
+are not augmented. \todo{Confirm the augmentation settings (team review pending).}
+Optional method (f) moves the alignment from the IDM to the policy's encoder
+\citep{kato2026udail}. Method (g) gives the IDM the target's motions instead of aligning
+its features: its training data grow with the policy's own rollouts on the target.
+\todo{Zheng: one sentence on (h) (Section~\ref{sec:lapa-method}).}
+\todo{Gonzalo: (f) was never run; say so or drop its row in Table~\ref{tab:methods}.}
 
 \begin{table}[t]
+  \caption{Methods compared. All use the same source demonstrations and ACT policy.}
+  \label{tab:methods}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llll@{}}
+    \toprule
+    & Method & Target data & Target labels \\
+    \midrule
+    (a) & Source only & None & None \\
+    (b) & IDM labeler (ours) & Videos & IDM pseudo-labels \\
+    (c) & DANN-adapted IDM (attempt) & Videos & IDM pseudo-labels \\
+    (d) & Oracle & Demonstrations & True actions \\
+    (e) & Source only with augmentation & None & None \\
+    (f) & (b) with policy-encoder alignment (optional) & Videos & IDM pseudo-labels \\
+    (g) & Iterative BCO, from (b) (benchmark) & Videos, own rollouts & IDM pseudo-labels \\
+    (h) & LAPA labeler (benchmark) & Videos & Decoded latent actions \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\section{Results}
+\label{sec:results}
+% C9: quantitative results and how the design meets the C4 constraints.
+% C10: quantitative comparison against alternatives on C4.
+Every method has three training seeds, except the LAPA labeler (h) and the DANN attempt (c),
+with seed 0, and the second round of iterative BCO (g), with seeds 0 and 1.
+Figure~\ref{fig:results} gives the overview, Section~\ref{sec:compare} the final comparison,
+and the appendix every seed.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/results.png}
+  \caption{Test success per object: mean of three seeds (bars and numbers), standard
+  deviation (lines) and each seed (dots), 100 rollouts per seed. The oracle is the one
+  trained for that target; (b) is run on A, D and E only. The low dot of the oracle for C
+  is its seed 0 (Appendix~\ref{sec:supp-oraclec}). (c), one seed, is in
+  Section~\ref{sec:dann}; (g) in Section~\ref{sec:bco}.}
+  \label{fig:results}
+\end{figure}
+
+\subsection{Label budget (R2)}
+With 100 source demonstrations the selected checkpoint reaches 37\% success in source
+validation rollouts, below the 80\% of the rule. Every method therefore uses 300 source
+demonstrations.
+
+\subsection{Source-only baseline (a)}
+The baseline (Table~\ref{tab:baseline}, appendix) reaches $90.7 \pm 12.1\%$ on the source cube,
+82.3\% and 59.0\% on the red blocks B and C, and 0.3\%, 0\% and 0\% on A, D and E. On the
+blue objects it almost never lifts the object (1 of 199 failures did); E cannot be grasped
+without turning. Inference takes 10 to 18~ms per call (95th percentile) over the 60 test
+runs, well inside R6. \todo{Check the run count:
+\texttt{outputs/} has 90 test runs of (a), (d), (e) and (b), 96 with the E control.}
+
+\subsection{Oracle (d)}
+With the target's true actions (Table~\ref{tab:oracle}, appendix) the policy reaches 85.7\% on A,
+92.7\% on D and 89.0\% on E, from 0.3\%, 0\% and 0\%, and keeps the source within R5 in
+every case (87.0\% to 96.3\% against 90.7\%). On B the oracle (88.3\%) is within the
+baseline's spread ($82.3 \pm 16.0\%$), and on C its mean (46.0\%) is below the baseline's
+(59.0\%), so R4 is uninformative on B and inconclusive on C
+(Section~\ref{sec:formulation}). On E the oracle is close to the expert's own success
+(93.9\%), so the turned grasp is learnable from 200 episodes. Seed 0 of the oracle for C
+reaches 3\% (seeds 1 and 2: 72\% and 63\%): it closes the gripper about 1~cm off-centre,
+more than C's 0.75~cm clearance allows, while its validation loss is the lowest of the
+three (Appendix~\ref{sec:supp-oraclec}).
+
+\subsection{Augmentation (e)}
+Trained with augmented images (Table~\ref{tab:augment}, appendix) and no target data, the
+source-only policy reaches 98.7\% on the blue cube, above the oracle (85.7\%), and 66.7\% on
+D, from 0\%, without costing source success (95.0\% against 90.7\%). On D it is level with
+the red block of the same shape (C, 68.0\%): once colour is handled, the 7~cm grasp
+remains, where the oracle is 26 points higher. On E it fails like the baseline (0.3\%).
+
+\subsection{A target that changes the behaviour (E)}
+\label{sec:targetE}
+Because (e) solves the appearance shift, we looked for a target where it cannot help,
+running the checkpoints of (a) and (e) on four candidate objects
+(Table~\ref{tab:screening}, appendix). The augmented policy handles every change of appearance,
+including a texture and gray levels the jitter never produces; only the block that needs
+another grasp defeats every policy, and it became E, chosen after these results.
+
+\paragraph{Wrist angles and the IDM.}
+The IDM learns actions from source demonstrations only. In E's videos the last wrist joint
+spends 75.5\% of the frames below $-1.2$~rad, against 2.5\% in the 300 source
+demonstrations (Figure~\ref{fig:wrist}, appendix). We therefore recorded 100 more demonstrations of
+the \emph{source cube} with the grasp turned by $90^\circ$, which only the IDM sees: every
+policy keeps the same 300 labeled demonstrations. This stays within the problem: they are
+source demonstrations, no target action is used (R1), and nothing in them says that E
+needs the turn. As a control, the source-only policy trained on all 400 (three seeds)
+reaches 0\%, 1\% and 6\% on E (mean 2.3\%, Wilson interval [1.1, 4.7]) and $84.3 \pm
+4.5\%$ on the source: the turned demonstrations alone do not solve E, and the policy must
+learn from E's videos when to turn. Without them the IDM's wrist labels on E are off by
+0.79~rad on average, with them by 0.27~rad (Section~\ref{sec:idm}).
+
+\subsection{Inverse dynamics model}
+\label{sec:idm}
+\todo{Gonzalo: your part.}
+Table~\ref{tab:idm} (appendix) gives the IDM's error with the true actions, a diagnostic only (R1):
+on the 50 held-out source demonstrations and, as pseudo-label error, on the 200 videos of
+each target. Only the last wrist joint and the gripper differ between collections; the
+other moving joints stay below 0.04~rad everywhere.
+
+\emph{Appearance costs little.} On A and D the error stays within a few hundredths of a
+radian of the source error, and the blue version of E is labeled no worse than E. The
+gripper error on D varies from 0.033 to 0.113 across seeds, so its difference between the
+two IDMs is noise.
+
+\emph{An unseen motion breaks it.} Without the turned demonstrations the wrist labels of E
+are off by 0.79~rad on average. With them the typical episode is labeled as well as
+the source, and the mean is set by a few episodes with large errors.
+
+\emph{The remaining errors are a full turn.} In 14 of E's 200 episodes the true wrist
+target lies below $-4.5$~rad for more than 10\% of the frames, and only 3 of the 100
+turned source demonstrations go there. These are the episodes the IDM labels worst, with
+the label close to the true target plus $2\pi$ (median signed error 5.8 to 6.1~rad): two
+images do not tell an angle from the same angle one turn away. Inside such an episode
+the label jumps by several radians from one step to the next (Figure~\ref{fig:labels}, appendix).
+The label filter (Section~\ref{sec:solution}) drops 21 to 23 of E's episodes, 4 to 5 of
+A's and 0 to 3 of D's; checked against the true targets, it misses 1 or 2 bad episodes on
+E and drops at most 2 good ones, and it lowers the mean wrist error per episode on E from
+0.21 to 0.033~rad. Section~\ref{sec:dann} compares the DANN-adapted IDM (c).
+
+\subsection{Our method: IDM labeler (b)}
+
+\label{sec:idmpolicy}
+Table~\ref{tab:idmpolicy} (appendix) reports the policies trained on the source demonstrations plus
+the pseudo-labeled videos of A, D and E: 195 to 200 of the 200 episodes after the filter
+on A and D, 177 to 179 on E. Without any target action they reach 83.0\% on A, 83.7\% on D
+and 95.0\% on E, from 0.3\%, 0\% and 0\% for the baseline. On D this is 17 points above
+augmentation and 9 below the oracle; on E it is level with the oracle (87\% to 97\% per
+seed). On A augmentation remains better (98.7\%).
+
+\paragraph{Retention (R5).}
+On A and D, (b) does not lower the source success (92.7\% and 93.3\% against 90.7\%). On E
+it does: 71.0\%, a drop of 19.7 points, so R5 is not met. The drop comes from one seed of
+three, which reaches 43\% on the source against 88\% and 82\%; that seed was already low
+on the source validation rollouts (34\% and 36\% for its two checkpoints). The ablation
+without the filter keeps the source at 86.0\% ($-4.7$ points), but its seed 0 is also its
+lowest (75\%), and the gap between the two variants is within the spread across seeds, so
+we do not attribute the drop to the filter. Nor does the filter change the success on E
+(95.0\% against 95.3\%): ACT tolerates the 10\% of mislabeled episodes. We did not find
+what makes seed 0 fail on the source; a policy that has to learn when to turn may turn on
+the cube as well, which we have not checked.
+
+\subsection{Attempted extension: DANN-adapted IDM (c)}
+\label{sec:dann}
+
+A rule fixed before the target label error was measured decides whether (c) goes further:
+DANN improves on a target if its target sMAE is at least 5\% below the lowest of the three
+seeds of the unadapted IDM (0.0293 on A, 0.0349 on D, 0.0650 on E); only then are seeds 1
+and 2 and policies (c) trained. One training seed (0) was run on A, D and E, and on D a
+control with $\lambda = 0$ (Section~\ref{sec:solution}). Table~\ref{tab:dann} and
+Figure~\ref{fig:dann} (appendix) give their label error against the true actions, which serve here
+for evaluation only (R1).
+
+\emph{DANN improves on no target.} Its target sMAE is three to four times that of (b):
+0.114 against 0.030 on A, 0.220 against 0.065 on D and 0.198 against 0.065 on E. The label
+filter drops 29, 145 and 28 videos instead of 5, 3 and 21. The error is mostly in the last
+wrist joint (0.52 to 1.05~rad against 0.03 to 0.28), in every phase of the episode, the
+approach included; the other arm joints stay within 0.06~rad. It is a constant offset,
+not full turns: the wrist label is shifted the same way in nearly every episode
+($-0.49 \pm 0.22$~rad per episode on A, $-0.69 \pm 0.09$ on D, $+1.00 \pm 0.60$ on E,
+against at most $+0.17$ for (b)), and at most 4\% of the steps off by more than 0.5~rad are
+a full turn away. The 2~rad filter drops jumps, not an offset, so most of these labels
+would reach the policy. Its source error rises as
+well (0.028 to 0.030 against 0.020). By the rule, DANN gets no further seeds and no policy.
+
+\emph{Target images in the batches change the weights.} The control without the reversed
+gradient is the worst IDM: sMAE 0.607 on D, with 198 of its 200 videos dropped and a wrist
+offset of $-2.67$~rad. Like DANN, and unlike (b), it passes source and target pairs through
+the encoder in the same batches; that is its only difference from (b), which trains on the
+same 400 source demonstrations. The adversarial term recovers part of the error (0.607 to
+0.220), not down to (b). Batch normalization is not the cause: with its running statistics
+re-estimated on source, mixed or target pairs, weights unchanged, the wrist error of DANN
+stays at 0.41 to 0.85~rad on A and D and 1.01 to 1.05 on E, against 0.03 to 0.05 and 0.28
+to 0.37 for (b). Training with target images in the batch changed the weights. The last
+wrist joint likely takes the damage because it has the largest spread of the arm joints
+(std 0.40 to 0.59~rad against at most 0.31) and the faintest cue in the image, the gripper
+turning about its own axis. These checks use seed 0 only.
+
+\emph{The adversarial game does not settle.} The discriminator's loss stays near chance
+($\ln 2$) in most epochs while its accuracy on source and target validation pairs swings
+between 0 and 1 (Figure~\ref{fig:danncurves}, appendix).
+
+\emph{Its policies fail at the grasp.} After this result we still trained the policies (c)
+on seed 0, a departure from the rule, so that (c) also has a success rate. They use the
+recipe of (b), label filter included, which keeps 171, 55 and 172 of the 200 videos of A,
+D and E. Each checkpoint was selected on 100 source validation rollouts and tested once
+(Table~\ref{tab:danpolicy}, appendix). On every target (c) is at the level of the source-only
+policy (0.3\%, 0\%, 0\%): the DANN labels add nothing the policy can use. On 50
+validation rollouts per target the object is never lifted in 45 (A), 50 (D) and 50 (E),
+which is consistent with the wrist offset of the labels; the wrist angle in the rollouts
+was not measured. Seeds 1 and 2 are not run.
+
+\subsection{Benchmark: iterative BCO (g)}
+\todo{Myriam: your part.}
+\label{sec:bco}
+Table~\ref{tab:bco} (appendix) gives the first round on D, three seeds, each chain starting from the
+policy and IDM of (b) with the same seed. The rollouts of $\pi_0 = $ (b) succeed in 71.0\%,
+88.5\% and 95.0\% of the 200 episodes and add 22,698, 18,074 and 17,191 transitions,
+$\alpha = 0.75$, 0.59 and 0.57 of the 30,400 source transitions. The fine-tuned IDMs keep
+their last epoch, with validation sMAE 0.019. Each $\pi_1$ was selected on source
+validation rollouts and tested once.
+
+One round raises D from 83.7\% to 89.3\%, 3.4 points below the oracle (92.7\%), and the
+source from 93.3\% to 97.0\%. Per seed the change on D is $+20$, 0 and $-3$ points: the
+gain comes from seed 0, whose $\pi_0$ was the weakest on D and whose rollouts failed most
+often, and the two pooled Wilson intervals overlap. $G_T = 0.96$ (R4), and the source is
+6.3 points above the source-only policy (R5). The policies take 25 to 39~ms per call (95th
+percentile) on the T4 GPU of these rollouts, against 15 to 16~ms on the A10G of the other runs \todo{Myriam: the other runs' latency was
+measured on a laptop GPU (RTX 5060), not on the A10G.}; R6 holds on both. The label error of the new IDMs on D, which would show whether the
+gripper error of (b) in grasp and carry fell as expected, is not measured yet, nor are the
+bootstrap intervals of R4 and R5. The comparison with (b) also mixes two effects: the
+fine-tuned IDM trains longer than that of (b).
+
+A policy trained in 3.5~h instead of the 1.15~h estimated, so to stay near our compute
+budget round 2 ran on seeds 0 and 1 only, the first two by number, decided before any
+round 2 run (Table~\ref{tab:bco2}, appendix). The rollouts of $\pi_1$ succeed in 92.0\% and 86.5\%
+of the episodes; the IDM, fine-tuned from that of round 1 on the rollouts of both rounds,
+reaches validation sMAE 0.017 and 0.016. Round 2 does not raise D further: per seed,
+$\pi_2$ is 2 and 9 points below $\pi_1$, and on these two seeds the mean goes from 77.5\%
+for (b) to 87.5\% for $\pi_1$ and 82.0\% for $\pi_2$, with overlapping intervals. The
+source rises to 99\% on both seeds. $G_T = 0.88$ against the three-seed oracle (R4), R5
+holds, and the policies take 26 to 27~ms per call (R6). With two seeds and 100 rollouts
+each, the drop from $\pi_1$ to $\pi_2$ is within the noise: a second round brought no
+measurable gain.
+
+\subsection{Benchmark: LAPA labeler (h)}
+\label{sec:lapa}
+\todo{Zheng: results of (h), seed 0: test success on A, D, E and the source with Wilson
+intervals, against (b) seed 0 as fixed in \texttt{lapa.md}; selected checkpoints; parameter
+counts; R4--R6, including the latency.}
+
+\subsection{Comparison with the baselines and benchmarks}
+\label{sec:compare}
+
+Table~\ref{tab:main} holds the comparison on the C4 constraints (C9, C10), and
+Table~\ref{tab:r4} the requirement R4. \todo{Zheng: confirm the (h) rows (seed 0, from
+\texttt{lapa.md}).}
+
+\begin{table}[t]
+  \caption{Final results: test success on each target and on the source (mean of three
+  seeds, 100 rollouts each; Source is the range over the targets). (g): one round on D; a
+  second round on two seeds reaches 82.0\% (Section~\ref{sec:bco}). (h) and (c): seed 0 only
+  (Sections~\ref{sec:lapa} and~\ref{sec:dann}). Our method, the benchmarks and the attempt
+  run on A, D and E, where the baselines leave a gap.}
+  \label{tab:main}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l@{\hspace{4pt}}lcccccc@{}}
+    \toprule
+    & Method & A & B & C & D & E & Source \\
+    \midrule
+    (a) & Source only & 0.3\% & 82.3\% & 59.0\% & 0.0\% & 0.0\% & 90.7\% \\
+    (e) & Augmentation & \textbf{98.7\%} & \textbf{90.7\%} & \textbf{68.0\%} & 66.7\% & 0.3\% & 95.0\% \\
+    (d) & Oracle (true target actions) & 85.7\% & 88.3\% & 46.0\% & \textbf{92.7\%} & 89.0\% & 87.0--96.3\% \\
+    \midrule
+    (b) & \textbf{IDM labeler (ours)} & 83.0\% & -- & -- & 83.7\% & \textbf{95.0\%} & 71.0--93.3\% \\
+    \midrule
+    (g) & Benchmark: iterative BCO & -- & -- & -- & 89.3\% & -- & 97.0\% \\
+    (h) & Benchmark: LAPA labeler & 89\% & -- & -- & 62\% & 93\% & 80--95\% \\
+    \midrule
+    (c) & Attempt: DANN-adapted IDM & 6\% & -- & -- & 0\% & 0\% & 63--94\% \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[t]
+  \caption{R4: fraction $G_T$ of the oracle's gain recovered over the source-only policy, from
+  the means of Table~\ref{tab:main}; R4 asks for $G_T \geq 0.5$. B and C give no usable gap
+  (the oracle gains 6.0 and $-13.0$ points).}
+  \label{tab:r4}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+    \toprule
+    Target & Oracle gain & (e) Augmentation & (b) Ours & (g) BCO & (h) LAPA & (c) DANN \\
+    \midrule
+    A & 85.4 & 1.15 & 0.97 & -- & 1.04 & 0.07 \\
+    D & 92.7 & 0.72 & 0.90 & 0.96 & 0.67 & 0.00 \\
+    E & 89.0 & 0.00 & \textbf{1.07} & -- & 1.04 & 0.00 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+Augmentation meets R4 on A and D without target data and gains nothing on E, so the room for
+methods that use the videos is on D, 26 points below the oracle, and on E, 89 points below.
+Our method closes 17 of the 26 points on D and the whole gap on E, and keeps the source on A
+and D, not on E (Section~\ref{sec:idmpolicy}); its policies are the baseline's network, 15
+to 16~ms per call (R6). Of the benchmarks, iterative BCO, which starts from our method and
+acts on the target, adds about 6 points on D in one round, from one seed of three, and
+nothing in a second; the LAPA labeler, with one seed, is level with ours on A and E and
+below every seed of ours on D (62\% against 75 to 96\%). The DANN attempt meets R4 on no
+target: its labels are worse than ours everywhere and its policies stay at the source-only
+level (Section~\ref{sec:dann}).
+
+\section{Discussion and Conclusions}
+\label{sec:discussion}
+% Interpret results, state whether the C4 constraints were met and why.
+% C11: limitations and advantages.
+
+\paragraph{Were the constraints met?}
+R1--R3 and R6 hold for every model measured (Table~\ref{tab:requirements}); (g) is the
+exception to R1, and (h) was not timed. For (e) and (b), 95\% bootstrap intervals over
+seeds and rollouts (10,000 replicates) decide R4 and R5: a requirement is met when the
+whole interval is on the right side of its threshold. The augmentation baseline meets R4
+on A and D ($G_T$ 1.15 [1.02, 1.40] and 0.72 [0.62, 0.82]), not on E (0.00 [0.00, 0.02]),
+and R5 (source drop $-4.3$ points [$-18.0$, 7.0]); on B the oracle's gain (6.0 points) is
+within the seed spread. Our method (b) meets R4 on A, D and E ($G_T$ 0.97 [0.73, 1.25],
+0.90 [0.79, 1.04] and 1.07 [0.98, 1.17]) and R5 on A and D (upper bounds 9.0 and 7.7
+points); on E its source drop of 19.7 points [$-3.7$, 46.3] rests on one seed of three, so
+R5 is not shown to hold. On point estimates, the DANN attempt (c) meets R4 on no target.
+Of the benchmarks, (h) meets R4 on A, D and E and R5 on A and D (one seed), and (g) meets
+R4 and R5 on D in both rounds.
+
+\paragraph{The IDM transfers actions it has seen.}
+\todo{Gonzalo: this is now the only discussion of our method; keep it short (its BCO
+sentences are Myriam's, and the Conclusion already states the main numbers).}
+The IDM needed labeled source demonstrations of the turned grasp: without them its wrist
+labels on E are off by 0.79~rad, and with them E is labeled almost as well as the source.
+The videos then supply what the source data cannot, \emph{when} to turn. The method
+therefore extends a policy to a new object whose motions are already in the labeled
+data, not to a new motion. Appearance barely affects the IDM (Table~\ref{tab:idm}, appendix),
+which leaves little for adaptation to correct. Giving the IDM the target's motions, through
+the policy's own rollouts in iterative BCO, did more than aligning its features: one round
+on D gave 89.3\% against 83.7\% for (b). The gain rests on one seed of three, a second
+round did not extend it, and we have not measured whether the labels improved, so this is
+an indication, not a result.
+
+\paragraph{Appearance does not need target videos; behaviour does.}
+Augmentation of the source data handles every change of colour and texture we tried, A
+included, above the oracle. It changes what the policy tolerates in the image, not what it
+does: on E the source-only policies reach at most 2.3\%, even with labeled source
+demonstrations of the turned grasp, against 89.0\% for the oracle. What is missing is when
+to turn, which only the target shows, and that is what the labeled videos add.
+
+\paragraph{Variance.}
+The same code and budget gave 99\% or 53\% on the earlier data depending on how the
+demonstrations were generated, the direction \citet{zhao2023act} report between scripted
+and human demonstrations. Neither the lowest validation loss nor the last epoch is a
+reliable checkpoint: in 30 runs the selected one was \emph{best} 13 times and \emph{last}
+17 times, with differences of up to 79 points (Figure~\ref{fig:selection}, appendix), so selection
+needs closed-loop rollouts. Across seeds, source success ranges from 77\% to 100\% for the
+baseline, one oracle run failed (C, seed 0) and one run of (b) lost the source (E, seed
+0); the Wilson intervals pool rollouts and omit this spread. \todo{Cite prior reports of
+this effect (not yet in the bibliography).}
+
+\paragraph{What went wrong.}
+\label{sec:whatwentwrong}
+Our own image-only ACT with the proposal's settings (joint increments, open-loop chunks of
+10, stochastic demonstrations) reached 23\%, 49\% and 31\% validation success with 100,
+200 and 300 demonstrations (one seed each), and temporal ensembling made it worse, because
+averaging increments predicted from different states is not well defined; we replaced it
+with the original ACT, absolute targets and deterministic demonstrations. One oracle run
+for C failed (Section~\ref{sec:results}). Our first targets could not answer the research
+question, because augmentation solves them (Section~\ref{sec:targetE}). The IDM could not
+label E from the 300 source demonstrations, which led to the turned source demonstrations,
+and it confuses wrist angles one turn apart, which led to the label filter
+(Section~\ref{sec:idm}). The DANN attempt made the labels worse on every target
+(Section~\ref{sec:dann}).
+
+\paragraph{Limitations.}
+The study is in simulation, on a simplified task (fixed yaw, start pose and expert), and the
+target videos are clean renderings from the same cameras, so the only shift is the object;
+real or generated videos would add viewpoint and rendering shifts. Our method labels only
+motions present in the labeled source data: E needed 100 turned source demonstrations, the
+IDM confuses wrist angles one turn apart, and a new motion is out of reach. Appearance and
+behaviour together still fail: a blue version of E (object F) defeats every policy we
+tested, the oracle for E included (0\%). The results rest on few seeds: one seed decides R5
+on E, (c) and (h) have one seed and round 2 of (g) two, and the Wilson intervals omit the
+spread across seeds. Two decisions came after seeing results (target E, and removing the
+expert's grasp turns), and the benchmarks fit our budget: our LAPA labeler has 44.8M
+parameters against 356.4M in \citet{ye2025lapa} and no 7B latent policy, and the IDM of (g)
+trains longer than ours.
+
+\paragraph{Future work.}
+(1) Real robots and videos generated by world models. (2) A target whose motion no labeled
+data shows, the open problem for any IDM. (3) More seeds, for R5 on E and the single-seed
+results. (4) Colour augmentation on top of our method, for F.
+
+\paragraph{Advantages.}
+Our method (b) needs no target actions and no simulator state, and it reaches the oracle's
+level on E, where augmentation fails. The IDM runs offline, once per video, so the deployed
+policy is the unchanged original ACT (at most 16~ms per call). Unlike iterative BCO it
+needs no rollouts on the target, and unlike LAPA no latent-action pretraining: its labeler
+has 12.0M parameters against 56.8M and trains in 0.16~h per seed against 2.6~h on an A10G.
+One IDM serves every target.
+
+\paragraph{Conclusion.}
+Action-free videos can teach a policy a new behaviour, provided the labeler has seen its
+motions. When only the colour changes, augmentation of the source data is enough (98.7\%
+on A, above the oracle). When the grasp (D) or the behaviour (E) changes, our method
+approaches or reaches the oracle with no target action: 83.7\% on D and 95.0\% on E,
+against 92.7\% and 89.0\%, where augmentation reaches 66.7\% and 0.3\%. It holds up
+against the benchmarks: it is clearly better than our LAPA labeler on D (62\% against 75
+to 96\% for every seed of (b)) and level on A and E, with a fifth of its parameters, and
+iterative BCO, which starts from our method and acts on the target, adds 5.6 points on D,
+from one seed of three. Our attempt to adapt the IDM with DANN made the labels three to
+four times worse in one seed. Our method meets R1--R4 and R6 on A, D and E, and R5 on A
+and D. It extends a policy to a new object whose motions are already in the labeled data,
+not to a new motion, which is the next step.
+
+\section*{Contributions}
+All members collaborated on and reviewed the report.
+\todo{Update to what each member did.}
+
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{6.7cm}@{}}
+\toprule
+Member & Role & Tasks \\
+\midrule
+Brik Meza & Data, evaluation and integration &
+  Simulator fork (objects A--F), scripted expert, collections and publishing; evaluation
+  protocol and R4/R5 intervals; baselines (a), (e) and oracle (d), three seeds; target E;
+  IDM reproduction (three seeds), label filter and policies (b); DANN (c) seed-0 runs,
+  policies and label diagnosis; structure of the report and slides, introduction and
+  discussion \\
+Gonzalo Mill\'an Garc\'ia & \todo{Gonzalo} & \todo{Gonzalo: tasks} \\
+Myriam Dardour & Adversarial adaptation and iterative BCO &
+  DANN (c): protocol, discriminator and adversarial training code, $\lambda = 0$ control;
+  write-up of (c) as a negative result. Iterative BCO (g): protocol, rollout and
+  fine-tuning code, cost estimate and budget rule, round 1 on D (three seeds) and
+  round 2 (seeds 0 and 1) on Modal, published data; write-up of (g) \\
+Zheng Ye Zhang & \todo{Zheng} & \todo{Zheng: tasks} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Generative AI disclosure}
+% Required by the course: disclose and justify any generative-AI use
+% (McGill GPS guidelines). Must match docs/ai-use-log.md.
+We used ChatGPT and Codex (OpenAI), Claude and Claude Code (Anthropic) and Opencode,
+following McGill's guidelines on generative AI in research, for the literature search,
+draft prose, code (simulator, data collection, training and evaluation), running the
+experiments a team member approved, and figures. This let four people cover more
+engineering; the team made every design decision, approved every paid run and revised
+every claim. Every reported number comes from logged runs, checked by automated tests and
+exact replay of stored episodes. \todo{Each member: confirm your use is covered.}
+
+\bibliographystyle{unsrtnat}
+\bibliography{../references}
+
+\clearpage
+\appendix
+\section{Supplementary results}
+\label{sec:supp}
+
+\subsection{Per-seed test success}
+\label{sec:supp-seeds}
+Every policy is tested once, on 100 rollouts per object; the Wilson interval pools the
+rollouts of its seeds.
+
+\begin{table}[H]
+  \caption{Source-only baseline (a): test success per object and seed, with the
+  mean, the standard deviation and the 95\% Wilson interval.}
+  \label{tab:baseline}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+    \toprule
+    Test object & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
+    \midrule
+    Source (red cube) & 77\% & 100\% & 95\% & \textbf{90.7\%} & 12.1 & [86.8, 93.5] \\
+    A (blue cube) & 1\% & 0\% & 0\% & \textbf{0.3\%} & 0.6 & [0.1, 1.9] \\
+    B (red $9 \times 6 \times 6$ block) & 67\% & 99\% & 81\% & \textbf{82.3\%} & 16.0 & [77.6, 86.2] \\
+    C (red $9 \times 7 \times 6$ block) & 42\% & 81\% & 54\% & \textbf{59.0\%} & 20.0 & [53.4, 64.4] \\
+    D (blue $9 \times 7 \times 6$ block) & 0\% & 0\% & 0\% & \textbf{0.0\%} & 0.0 & [0.0, 1.3] \\
+    E (red $6 \times 9 \times 6$ block) & 0\% & 0\% & 0\% & \textbf{0.0\%} & 0.0 & [0.0, 1.3] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Augmentation (e): test success per object and seed.}
+  \label{tab:augment}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+    \toprule
+    Test object & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
+    \midrule
+    Source (red cube) & 95\% & 90\% & 100\% & \textbf{95.0\%} & 5.0 & [91.9, 96.9] \\
+    A (blue cube) & 97\% & 100\% & 99\% & \textbf{98.7\%} & 1.5 & [96.6, 99.5] \\
+    B (red $9 \times 6 \times 6$ block) & 96\% & 79\% & 97\% & \textbf{90.7\%} & 10.1 & [86.8, 93.5] \\
+    C (red $9 \times 7 \times 6$ block) & 78\% & 49\% & 77\% & \textbf{68.0\%} & 16.5 & [62.5, 73.0] \\
+    D (blue $9 \times 7 \times 6$ block) & 72\% & 58\% & 70\% & \textbf{66.7\%} & 7.6 & [61.2, 71.8] \\
+    E (red $6 \times 9 \times 6$ block) & 0\% & 1\% & 0\% & \textbf{0.3\%} & 0.6 & [0.1, 1.9] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Oracle (d), trained with the target's true actions: test success on the
+  target and on the source.}
+  \label{tab:oracle}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+    \toprule
+    Target & Tested on & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
+    \midrule
+    A & A & 70\% & 97\% & 90\% & \textbf{85.7\%} & 14.0 & [81.2, 89.2] \\
+    A & Source & 77\% & 97\% & 87\% & 87.0\% & 10.0 & [82.7, 90.3] \\
+    B & B & 86\% & 84\% & 95\% & \textbf{88.3\%} & 5.9 & [84.2, 91.5] \\
+    B & Source & 94\% & 91\% & 82\% & 89.0\% & 6.2 & [85.0, 92.1] \\
+    C & C & 3\% & 72\% & 63\% & \textbf{46.0\%} & 37.5 & [40.4, 51.7] \\
+    C & Source & 67\% & 100\% & 94\% & 87.0\% & 17.6 & [82.7, 90.3] \\
+    D & D & 88\% & 96\% & 94\% & \textbf{92.7\%} & 4.2 & [89.1, 95.1] \\
+    D & Source & 96\% & 100\% & 93\% & 96.3\% & 3.5 & [93.6, 97.9] \\
+    E & E & 87\% & 97\% & 83\% & \textbf{89.0\%} & 7.2 & [85.0, 92.1] \\
+    E & Source & 94\% & 91\% & 94\% & 93.0\% & 1.7 & [89.5, 95.4] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Unadapted IDM (b): source plus the target's pseudo-labeled videos. Test
+  success over 100 rollouts per seed; 95\% Wilson interval over the 300 pooled rollouts.
+  ``E, no filter'' is the ablation without the label filter.}
+  \label{tab:idmpolicy}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+    \toprule
+    Target & Tested on & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
+    \midrule
+    A & A & 63\% & 89\% & 97\% & \textbf{83.0\%} & 17.8 & [78.3, 86.8] \\
+    A & Source & 88\% & 96\% & 94\% & 92.7\% & 4.2 & [89.1, 95.1] \\
+    D & D & 75\% & 80\% & 96\% & \textbf{83.7\%} & 11.0 & [79.1, 87.4] \\
+    D & Source & 96\% & 94\% & 90\% & 93.3\% & 3.1 & [89.9, 95.6] \\
+    E & E & 98\% & 94\% & 93\% & \textbf{95.0\%} & 2.6 & [91.9, 96.9] \\
+    E & Source & 43\% & 88\% & 82\% & 71.0\% & 24.4 & [65.6, 75.8] \\
+    E, no filter & E & 95\% & 97\% & 94\% & \textbf{95.3\%} & 1.5 & [92.3, 97.2] \\
+    E, no filter & Source & 75\% & 98\% & 85\% & 86.0\% & 11.5 & [81.6, 89.5] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Policies (c), seed 0: test success over 100 rollouts, 95\% Wilson interval in
+  brackets, against (b) seed 0.}
+  \label{tab:danpolicy}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llccc@{}}
+    \toprule
+    Target & Selected & Target success & Source success & (b) seed 0, target / source \\
+    \midrule
+    A & best, epoch 1833 & 6\% [2.8, 12.5] & 94\% [87.5, 97.2] & 63\% / 88\% \\
+    D & last, epoch 1999 & 0\% [0, 3.7] & 84\% [75.6, 89.9] & 75\% / 96\% \\
+    E & best, epoch 1487 & 0\% [0, 3.7] & 63\% [53.2, 71.8] & 98\% / 43\% \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Iterative BCO (g), round 1 ($\pi_1$) on D: test success over 100 rollouts per
+  seed; 95\% Wilson interval over the 300 pooled rollouts. Rollouts: success of $\pi_0$
+  on D over the 200 episodes that fine-tune the IDM. (b) is round 0, the same chain.}
+  \label{tab:bco}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+    \toprule
+    & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
+    \midrule
+    Rollouts of $\pi_0$ on D & 71.0\% & 88.5\% & 95.0\% & 84.8\% & -- & -- \\
+    Selected checkpoint & best, 1688 & last, 1999 & best, 1894 & & & \\
+    $\pi_1$ on D & 95\% & 80\% & 93\% & \textbf{89.3\%} & 8.1 & [85.3, 92.3] \\
+    $\pi_1$ on source & 98\% & 98\% & 95\% & 97.0\% & 1.7 & [94.4, 98.4] \\
+    (b) on D & 75\% & 80\% & 96\% & 83.7\% & 11.0 & [79.1, 87.4] \\
+    (b) on source & 96\% & 94\% & 90\% & 93.3\% & 3.1 & [89.9, 95.6] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Iterative BCO (g), round 2 ($\pi_2$) on D, seeds 0 and 1: test success over
+  100 rollouts per seed; 95\% Wilson interval over the 200 pooled rollouts. $\pi_1$ and (b)
+  are the same seeds, from Table~\ref{tab:bco}.}
+  \label{tab:bco2}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+    \toprule
+    & Seed 0 & Seed 1 & Mean & Std & Wilson 95\% \\
+    \midrule
+    Rollouts of $\pi_1$ on D & 92.0\% & 86.5\% & 89.3\% & -- & -- \\
+    Selected checkpoint & last, 1999 & last, 1999 & & & \\
+    $\pi_2$ on D & 93\% & 71\% & \textbf{82.0\%} & 15.6 & [76.1, 86.7] \\
+    $\pi_2$ on source & 99\% & 99\% & 99.0\% & 0.0 & [96.4, 99.7] \\
+    $\pi_1$ on D & 95\% & 80\% & 87.5\% & 10.6 & [82.2, 91.4] \\
+    (b) on D & 75\% & 80\% & 77.5\% & 3.5 & [71.2, 82.7] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\subsection{Target E and the IDM's labels}
+
+\begin{table}[H]
+  \caption{Screening of candidate targets: validation success of the three seeds of
+  (a) and (e), 20 rollouts each.}
+  \label{tab:screening}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcc@{}}
+    \toprule
+    Candidate & (a) Source only & (e) Augmentation \\
+    \midrule
+    Cube with a black and white checker texture & 0, 0, 0\% & 100, 100, 85\% \\
+    Black cube & 0, 0, 0\% & 80, 70, 75\% \\
+    White cube & 0, 0, 0\% & 80, 90, 60\% \\
+    Red $6 \times 9 \times 6$ block (9~cm side across the gripper) & 0, 0, 0\% & 0, 0, 0\% \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/wrist.png}
+  \caption{Angle of the last wrist joint over all frames of three collections. The dashed
+  line marks $-1.2$~rad.}
+  \label{fig:wrist}
+\end{figure}
+
+\begin{table}[H]
+  \caption{Mean absolute error of the unadapted IDM against the true
+  targets, per transition, mean of three IDM seeds: last wrist joint (rad) and gripper
+  opening (in $[0, 1]$). ``Turned'' adds the 100 source demonstrations with a turned
+  grasp to the 300; it is the IDM that labels every target. F is E in blue, a check with no policy. \todo{IDM owner: no policy is trained on F,
+  but the policies for E were evaluated on it, all at 0\% (Limitations, \texttt{idm.md}).}}
+  \label{tab:idm}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Last wrist joint} & \multicolumn{2}{c}{Gripper} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Collection & 300 demos & Turned & 300 demos & Turned \\
+    \midrule
+    Source, held out & 0.013 & 0.029 & 0.012 & 0.013 \\
+    A (blue cube) & 0.050 & 0.043 & 0.018 & 0.016 \\
+    D (blue $9 \times 7 \times 6$ block) & 0.018 & 0.028 & 0.082 & 0.062 \\
+    E (red $6 \times 9 \times 6$ block) & 0.785 & 0.274 & 0.035 & 0.016 \\
+    F (blue $6 \times 9 \times 6$ block) & 0.608 & 0.196 & 0.041 & 0.024 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/labels.png}
+  \caption{Left: IDM labels of the last wrist joint against the true targets in the first
+  episode of E that the label filter drops (IDM seed 0). Right: largest step of an arm
+  joint per episode, true targets of the 300 source demonstrations against the labels of
+  E's 200 videos (log scale); the dashed line is the filter's 2~rad.}
+  \label{fig:labels}
+\end{figure}
+
+\subsection{The DANN attempt}
+
+\begin{table}[H]
+  \caption{Label error of IDM seed 0 against the true targets, for evaluation only (R1):
+  sMAE on the 50 held-out source demonstrations and on the 200 videos of the target; mean
+  absolute error of the last wrist joint (rad) and of the gripper opening on the target;
+  videos the 2~rad label filter drops (of 200). (b) is the unadapted IDM.}
+  \label{tab:dann}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+    \toprule
+    IDM & Target & Source sMAE & Target sMAE & Wrist & Gripper & Dropped \\
+    \midrule
+    (b) Unadapted & A & 0.020 & 0.030 & 0.043 & 0.021 & 5 \\
+    (c) DANN & A & 0.030 & 0.114 & 0.521 & 0.026 & 29 \\
+    \midrule
+    (b) Unadapted & D & 0.020 & 0.065 & 0.031 & 0.113 & 3 \\
+    Control, $\lambda = 0$ & D & 0.021 & 0.607 & 2.684 & 0.134 & 198 \\
+    (c) DANN & D & 0.028 & 0.220 & 0.690 & 0.125 & 145 \\
+    \midrule
+    (b) Unadapted & E & 0.020 & 0.065 & 0.278 & 0.016 & 21 \\
+    (c) DANN & E & 0.028 & 0.198 & 1.054 & 0.024 & 28 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/dann.png}
+  \caption{Label error (sMAE) on each target and videos the label filter drops, IDM seed 0:
+  unadapted IDM (b), the control with $\lambda = 0$ (D only) and DANN (c). True actions for
+  evaluation only (R1).}
+  \label{fig:dann}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/dann_curves.png}
+  \caption{DANN training, seed 0. Left: source validation sMAE per epoch, with the three
+  seeds of the unadapted IDM. Right: the discriminator's loss; the dashed line is chance
+  ($\ln 2$).}
+  \label{fig:danncurves}
+\end{figure}
+
+\subsection{Oracle C, seed 0}
+\label{sec:supp-oraclec}
+Seed 0 of the oracle for C reaches 3\% on C (seeds 1 and 2: 72\% and 63\%). It closes the
+gripper about 1~cm off-centre, more than the 0.75~cm a 7~cm block allows
+(Table~\ref{tab:offset}), so one finger lands on the block; none of its 97 failed test
+rollouts lifted it. Other initial states, the other seeds and a policy trained on C alone
+(87\%) rule out the test and the object. Its validation loss is the lowest of the three: a
+1~cm offset barely changes the action error but decides the rollout.
+
+\begin{table}[H]
+  \caption{Gripper position relative to the object's centre when it first closes, 10
+  validation rollouts.}
+  \label{tab:offset}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+    \toprule
+    Policy (seed) & Object & Lateral offset & Height & Success \\
+    \midrule
+    Expert demonstrations & C & $0.0 \pm 0.1$~cm & 1.5~cm & -- \\
+    Oracle C (0), selected & C & $+0.9 \pm 0.3$~cm & 1.5~cm & 0/10 \\
+    Oracle C (0), best & C & $+1.0 \pm 0.4$~cm & 1.5~cm & 0/10 \\
+    Oracle C (0), selected & Source & $+1.1 \pm 0.2$~cm & 1.5~cm & 6/10 \\
+    Oracle B (0) & B & $+0.6 \pm 0.3$~cm & 0.9~cm & 9/10 \\
+    Baseline (1) & C & $+0.1 \pm 0.4$~cm & 0.1~cm & 8/10 \\
+    Baseline (1) & Source & $-0.2 \pm 0.3$~cm & $-0.7$~cm & 10/10 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\subsection{Checkpoint selection}
+\label{sec:supp-selection}
+The lowest-loss checkpoint was selected in 13 of 30 runs and the last in 17, with
+differences of up to 79 points (Figure~\ref{fig:selection}): the validation loss flattens
+after about 1,000 epochs while success keeps changing.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/selection.png}
+  \caption{Source validation success of the lowest-loss and the last checkpoint of every
+  run; the higher one is tested.}
+  \label{fig:selection}
+\end{figure}
+
+\subsection{Augmentation and deviations from the proposal}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/augmentation_grid.png}
+  \caption{Augmentation of method (e): an original training frame (front, side and wrist
+  cameras) and five random draws, each shared by the three cameras.}
+  \label{fig:augment}
+\end{figure}
+
+\begin{table}[H]
   \caption{Decisions that differ from the proposal.}
   \label{tab:deviations}
   \centering
@@ -491,703 +1357,20 @@ with the original ACT and adopted its conventions.
   \end{tabular}
 \end{table}
 
-\subsection{Evaluation}
-\label{sec:evaluation}
-% C7: splits, metrics, and evaluation protocol.
-The protocol was fixed in the repository's configuration before any result.
-
-\paragraph{Splits.}
-Source demonstrations are split by episode into 80\% training and 20\% validation (ACT's
-own random split). Fifty held-out source demonstrations (seeds 50,000+) are used only for
-the IDM's test error. Closed-loop evaluation uses two disjoint seed ranges shared by
-all methods and objects: validation rollouts (seeds 900,000+) and test rollouts (seeds
-1,000,000+).
-
-\paragraph{Checkpoint selection.}
-Each ACT run saves the checkpoint with the lowest validation loss (\emph{best}) and the
-final one (\emph{last}). We run 100 validation rollouts on the \emph{source} object for
-each and keep the one with higher success, with ties going to \emph{best}. Selection
-never uses the target's actions or the target's success, so R1 holds for model selection
-too. The R2 decision (100 or 300 demonstrations) uses the same validation rollouts.
-
-\paragraph{Test.}
-Each selected checkpoint is evaluated once: 100 test rollouts per object, from the same
-initial states for every method. Each method is trained with three seeds; we report
-the mean and standard deviation across seeds and, for each success rate, the 95\% Wilson
-score interval. For $k$ successes in $n$ rollouts, $\hat{p} = k/n$ and $z = 1.96$,
-\begin{equation}
-  \frac{\hat{p} + \frac{z^2}{2n} \pm z \sqrt{\frac{\hat{p}(1 - \hat{p})}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}} .
-\end{equation}
-Intervals are necessary beyond sampling error: GPU rendering is not bit-exact, so
-rerunning the same seeds changes some outcomes (Section~\ref{sec:discussion}).
-
-\paragraph{Metrics.}
-(i) Success rate on each target and on the source, from which R4 (Eq.~\ref{eq:r4}) and R5
-(Eq.~\ref{eq:r5}) follow. (ii) Inference latency per policy call during rollouts, after
-warm-up, reported as the 95th percentile (R6). (iii) IDM error per action component on
-held-out source transitions and, with the true target actions, pseudo-label error on the
-target videos; the second is a diagnostic only. (iv) A classification of failed rollouts:
-never lifted, placed just outside the goal, lifted and ended far, inside but not
-released.
-
-\subsection{Alternative solutions}
-\label{sec:alternatives}
-% C8: baselines, all run on our own data.
-All alternatives are run on our own data with the same ACT architecture, training budget
-and evaluation (Table~\ref{tab:methods}). Methods (a) and (d) anchor R4: the source-only
-floor and the oracle with true target actions. Comparing (b) and (c) isolates the
-effect of adapting the IDM, since they differ only in how the IDM is trained. Method (e) tests whether
-target videos are needed at all: it is the baseline with every training sample augmented
-\citep{laskin2020rad}. The first setting, fixed before its results, jitters brightness,
-contrast and saturation by $\pm 30\%$, draws the hue over the full circle so that the red
-cube takes every colour, and shifts the image by up to 4 of 224 pixels; one random draw is
-applied to the three cameras alike (Figure~\ref{fig:augment}). Validation and test images
-are not augmented. \todo{Confirm the augmentation settings (team review pending).}
-Optional method (f) moves the alignment from the IDM to the policy's encoder
-\citep{kato2026udail}. Method (g) gives the IDM the target's motions instead of aligning
-its features: its training data grow with the policy's own rollouts on the target.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=0.62\linewidth]{../augmentation.png}
-  \caption{Augmentation of method (e). First row: an original training frame (front, side,
-  wrist cameras). Other rows: five random draws.}
-  \label{fig:augment}
-\end{figure}
-
-\begin{table}[t]
-  \caption{Methods compared. All use the same source demonstrations and ACT policy.}
-  \label{tab:methods}
-  \centering
-  \small
-  \begin{tabular}{@{}llll@{}}
-    \toprule
-    & Method & Target data & Target labels \\
-    \midrule
-    (a) & Source only & None & None \\
-    (b) & Unadapted IDM & Videos & IDM pseudo-labels \\
-    (c) & DANN-adapted IDM (ours) & Videos & IDM pseudo-labels \\
-    (d) & Oracle & Demonstrations & True actions \\
-    (e) & Source only with augmentation & None & None \\
-    (f) & (b) with policy-encoder alignment (optional) & Videos & IDM pseudo-labels \\
-    (g) & Iterative BCO, from (b) & Videos, own rollouts & IDM pseudo-labels \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\section{Results}
-\label{sec:results}
-% C9: quantitative results and how the design meets the C4 constraints.
-% C10: quantitative comparison against alternatives on C4.
-Measured, with three seeds each: the source-only baseline (a) and the augmentation
-baseline (e) on every object, the oracle (d) for every target, and the unadapted IDM (b)
-on A, D and E. The DANN-adapted IDM (c) and its policies have one training seed
-(Section~\ref{sec:dann}). Iterative BCO (g) has its first round on D, three seeds
-(Section~\ref{sec:bco}). Figure~\ref{fig:results} gives the
-overview; the tables give every seed.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/results.png}
-  \caption{Test success per object: mean of three seeds (bars and numbers), standard
-  deviation (lines) and each seed (dots), 100 rollouts per seed. The oracle is the one
-  trained for that target; (b) is run on A, D and E only. The low dot of the oracle for C
-  is its seed 0 (Section~\ref{sec:results}, Oracle C). (c), one seed, is in
-  Section~\ref{sec:dann}; (g) in Section~\ref{sec:bco}.}
-  \label{fig:results}
-\end{figure}
-
-\subsection{Label budget (R2)}
-With 100 source demonstrations the selected checkpoint reaches 37\% success in source
-validation rollouts, below the 80\% of the rule. Every method therefore uses 300 source
-demonstrations.
-
-\subsection{Source-only baseline (a)}
-Table~\ref{tab:baseline} reports the baseline on every object. It reaches
-$90.7 \pm 12.1\%$ on the source cube. It transfers to the red blocks (B 82.3\%, C 59.0\%)
-and fails on both blue objects (A 0.3\%, D 0\%), where it almost never lifts the object
-(1 of 199 failures did), and on E (0\%), which it cannot grasp without turning.
-Inference takes 10 to 18~ms per call (95th percentile) over the 60 test runs of this
-report, well inside the R6 budget.
-
-\begin{table}[t]
-  \caption{Baseline (a): original ACT, images only, 300 source demonstrations. Test
-  success over 100 rollouts per object and seed; 95\% Wilson interval over the 300 pooled
-  rollouts.}
-  \label{tab:baseline}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    Test object & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
-    \midrule
-    Source (red cube) & 77\% & 100\% & 95\% & \textbf{90.7\%} & 12.1 & [86.8, 93.5] \\
-    A (blue cube) & 1\% & 0\% & 0\% & \textbf{0.3\%} & 0.6 & [0.1, 1.9] \\
-    B (red $9 \times 6 \times 6$ block) & 67\% & 99\% & 81\% & \textbf{82.3\%} & 16.0 & [77.6, 86.2] \\
-    C (red $9 \times 7 \times 6$ block) & 42\% & 81\% & 54\% & \textbf{59.0\%} & 20.0 & [53.4, 64.4] \\
-    D (blue $9 \times 7 \times 6$ block) & 0\% & 0\% & 0\% & \textbf{0.0\%} & 0.0 & [0.0, 1.3] \\
-    E (red $6 \times 9 \times 6$ block) & 0\% & 0\% & 0\% & \textbf{0.0\%} & 0.0 & [0.0, 1.3] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Oracle (d)}
-Table~\ref{tab:oracle} reports the oracle. With the true actions of the target the policy
-reaches 85.7\% on A, 92.7\% on D and 89.0\% on E, from 0.3\%, 0\% and 0\%, and keeps the source within R5 in
-every case (87.0\% to 96.3\% against 90.7\%). On B the oracle (88.3\%) is within the
-baseline's spread (82.3 $\pm$ 16.0\%), so B leaves little room for any method. On C the
-oracle's mean (46.0\%) is below the baseline's (59.0\%): R4 is inconclusive for C by the
-rule of Section~\ref{sec:evaluation}. On E the oracle is close to the expert's own
-success (93.9\%): the turned grasp is learnable from 200 episodes, so E is a usable target.
-
-\begin{table}[t]
-  \caption{Oracle (d): source plus 200 target episodes with true actions. Test success
-  over 100 rollouts per seed; 95\% Wilson interval over the 300 pooled rollouts.}
-  \label{tab:oracle}
-  \centering
-  \small
-  \begin{tabular}{@{}llrrrrrr@{}}
-    \toprule
-    Target & Tested on & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
-    \midrule
-    A & A & 70\% & 97\% & 90\% & \textbf{85.7\%} & 14.0 & [81.2, 89.2] \\
-    A & Source & 77\% & 97\% & 87\% & 87.0\% & 10.0 & [82.7, 90.3] \\
-    B & B & 86\% & 84\% & 95\% & \textbf{88.3\%} & 5.9 & [84.2, 91.5] \\
-    B & Source & 94\% & 91\% & 82\% & 89.0\% & 6.2 & [85.0, 92.1] \\
-    C & C & 3\% & 72\% & 63\% & \textbf{46.0\%} & 37.5 & [40.4, 51.7] \\
-    C & Source & 67\% & 100\% & 94\% & 87.0\% & 17.6 & [82.7, 90.3] \\
-    D & D & 88\% & 96\% & 94\% & \textbf{92.7\%} & 4.2 & [89.1, 95.1] \\
-    D & Source & 96\% & 100\% & 93\% & 96.3\% & 3.5 & [93.6, 97.9] \\
-    E & E & 87\% & 97\% & 83\% & \textbf{89.0\%} & 7.2 & [85.0, 92.1] \\
-    E & Source & 94\% & 91\% & 94\% & 93.0\% & 1.7 & [89.5, 95.4] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Oracle C, seed 0.}
-Seed 0 of the oracle for C reaches 3\% on C, against 72\% and 63\% for seeds 1 and 2. It
-pulls the mean down to 46.0\%; the median of the three seeds is 63\%. We kept the run and
-examined it.
-
-\emph{What fails.} We measured where the gripper is, relative to the object's centre, when
-it first closes (10 validation rollouts per case, Table~\ref{tab:offset}). The policy
-reaches the block at the right height but about 1~cm off-centre along the closing
-direction, more than the 0.75~cm that a 7~cm block allows: one finger lands on the block,
-the gripper closes empty and pushes the block. None of its 97 failed test rollouts lifted
-the block. Both of its checkpoints show the offset.
-
-\emph{It is not the test.} Run again on 100 validation rollouts of C, with other initial
-states, the three selected checkpoints give 1\%, 75\% and 61\%.
-
-\emph{It is not the object.} Seeds 1 and 2 of the same configuration learn C. A policy
-trained on C alone (200 episodes, true actions, one seed; a diagnosis, not a method)
-reaches 87\% on C in validation with its lowest-loss checkpoint. The oracle for D, the
-same block in blue, reaches 88\% to 96\% in its three seeds.
-
-\emph{The loss does not show it.} The validation L1 loss of seed 0 over the last 100
-epochs is 0.058, against 0.059 for seeds 1 and 2, and its minimum is the lowest of the
-three. An offset of 1~cm at the grasp barely changes the mean action error but decides the
-rollout. The run was also weak on the source: 60\% in validation against 97\% and 98\%.
-
-The seed sets the weight initialisation and the sampling order only; we did not find which
-of the two produced the offset. The narrow clearance makes C fragile: the policy trained
-on C alone drops from 87\% to 18\% between its two checkpoints. The offsets of seeds 1 and
-2 were not measured.
-
-\begin{table}[t]
-  \caption{Gripper position relative to the object's centre when the gripper first
-  closes: lateral offset (mean $\pm$ std) and height, over 10 validation rollouts.}
-  \label{tab:offset}
-  \centering
-  \small
-  \begin{tabular}{@{}llrrr@{}}
-    \toprule
-    Policy (seed) & Object & Lateral offset & Height & Success \\
-    \midrule
-    Expert demonstrations & C & $0.0 \pm 0.1$~cm & 1.5~cm & -- \\
-    Oracle C (0), selected & C & $+0.9 \pm 0.3$~cm & 1.5~cm & 0/10 \\
-    Oracle C (0), best & C & $+1.0 \pm 0.4$~cm & 1.5~cm & 0/10 \\
-    Oracle C (0), selected & Source & $+1.1 \pm 0.2$~cm & 1.5~cm & 6/10 \\
-    Oracle B (0) & B & $+0.6 \pm 0.3$~cm & 0.9~cm & 9/10 \\
-    Baseline (1) & C & $+0.1 \pm 0.4$~cm & 0.1~cm & 8/10 \\
-    Baseline (1) & Source & $-0.2 \pm 0.3$~cm & $-0.7$~cm & 10/10 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Augmentation (e)}
-Table~\ref{tab:augment} reports the source-only policy trained with augmented images.
-Without any target data it reaches 98.7\% on the blue cube, above the oracle (85.7\%), and
-66.7\% on the blue block D, from 0\%. It does not cost source success (95.0\% against
-90.7\%). On D it is level with the red block of the same shape (C, 68.0\%): once colour
-is handled, what remains is the 7~cm grasp, and there the oracle is 26 points higher
-(92.7\%). On E it fails like the baseline (0.3\%).
-
-\begin{table}[t]
-  \caption{Augmentation (e): source only, augmented training images. Test success over 100
-  rollouts per object and seed; 95\% Wilson interval over the 300 pooled rollouts.}
-  \label{tab:augment}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    Test object & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
-    \midrule
-    Source (red cube) & 95\% & 90\% & 100\% & \textbf{95.0\%} & 5.0 & [91.9, 96.9] \\
-    A (blue cube) & 97\% & 100\% & 99\% & \textbf{98.7\%} & 1.5 & [96.6, 99.5] \\
-    B (red $9 \times 6 \times 6$ block) & 96\% & 79\% & 97\% & \textbf{90.7\%} & 10.1 & [86.8, 93.5] \\
-    C (red $9 \times 7 \times 6$ block) & 78\% & 49\% & 77\% & \textbf{68.0\%} & 16.5 & [62.5, 73.0] \\
-    D (blue $9 \times 7 \times 6$ block) & 72\% & 58\% & 70\% & \textbf{66.7\%} & 7.6 & [61.2, 71.8] \\
-    E (red $6 \times 9 \times 6$ block) & 0\% & 1\% & 0\% & \textbf{0.3\%} & 0.6 & [0.1, 1.9] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{A target that changes the behaviour (E)}
-\label{sec:targetE}
-Because (e) solves the appearance shift, we looked for a target where it cannot help. We
-ran the trained checkpoints of (a) and (e) on four candidate objects
-(Table~\ref{tab:screening}). The augmented policy handles every change of appearance,
-including a texture and gray levels that the jitter never produces. Only the block that
-needs another grasp defeats every policy; it became target E. E was chosen after seeing
-these results.
-
-\begin{table}[t]
-  \caption{Screening of candidate targets: success of the three seeds of (a) and (e) over
-  20 validation rollouts each (about $\pm 20$ points per value). No training and no test
-  seeds were used.}
-  \label{tab:screening}
-  \centering
-  \small
-  \begin{tabular}{@{}lcc@{}}
-    \toprule
-    Candidate & (a) Source only & (e) Augmentation \\
-    \midrule
-    Cube with a black and white checker texture & 0, 0, 0\% & 100, 100, 85\% \\
-    Black cube & 0, 0, 0\% & 80, 70, 75\% \\
-    White cube & 0, 0, 0\% & 80, 90, 60\% \\
-    Red $6 \times 9 \times 6$ block (9~cm side across the gripper) & 0, 0, 0\% & 0, 0, 0\% \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Wrist angles and the IDM.}
-The IDM learns actions from source demonstrations only. In E's videos the last wrist joint
-spends 75.5\% of the frames below $-1.2$~rad, where the 300 source demonstrations have
-2.5\% of theirs (Figure~\ref{fig:wrist}). We therefore recorded 100 more demonstrations of
-the \emph{source cube} with every grasp turned by $90^\circ$. Only the IDM trains on them;
-every policy keeps the 300 source demonstrations, so the results above are unchanged and
-all policies see the same labeled data. This stays within the problem: the data are
-labeled demonstrations of the source object, no target action is used (R1), and nothing in
-them says that E needs the turn; that comes from E's videos. The IDM thus sees 400 labeled
-source demonstrations and the policies 300.
-
-As a control, we trained the source-only policy on the 400 demonstrations (three seeds, no
-data of E). It reaches 0\%, 1\% and 6\% on E (mean 2.3\%, Wilson interval [1.1, 4.7])
-against 89.0\% for the oracle, and 84.3 $\pm$ 4.5\% on the source. The turned
-demonstrations alone therefore do not solve E: the policy must learn from E's videos when
-to turn. The IDM's label error confirms that it needs them (Section~\ref{sec:idm}):
-without them its labels of the last wrist joint on E are off by 0.79~rad on average,
-with them by 0.27~rad.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/wrist.png}
-  \caption{Angle of the last wrist joint over all frames of three collections. The dashed
-  line marks $-1.2$~rad.}
-  \label{fig:wrist}
-\end{figure}
-
-\subsection{Checkpoint selection and training curves}
-Figure~\ref{fig:selection} shows, for every run, the source validation success of its two
-checkpoints. The lowest-loss checkpoint was selected in 13 of 30 runs and the last one
-in 17, with differences of up to 79 points. Figure~\ref{fig:losses} shows why the loss
-cannot choose: the validation loss flattens after about 1,000 epochs while success keeps
-changing. With augmentation the training loss stays close to the validation loss.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/selection.png}
-  \caption{Checkpoint selection: success in 100 source validation rollouts of the
-  lowest-validation-loss checkpoint and of the last one, three seeds per method. The
-  higher one is tested. (b) E is the run with the label filter.}
-  \label{fig:selection}
-\end{figure}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/curves.png}
-  \caption{ACT's L1 action loss per epoch, three seeds per panel. For (b) the loss on
-  target episodes is measured against the pseudo-labels. (c), one seed, is not shown.}
-  \label{fig:losses}
-\end{figure}
-
-\subsection{Inverse dynamics model}
-\label{sec:idm}
-Table~\ref{tab:idm} gives the IDM's error with the true actions, a diagnostic only (R1):
-on the 50 held-out source demonstrations and, as pseudo-label error, on the 200 videos of
-each target. Only the last wrist joint and the gripper differ between collections; the
-other moving joints stay below 0.04~rad everywhere.
-
-\begin{table}[t]
-  \caption{Mean absolute error of the unadapted IDM against the true
-  targets, per transition, mean of three IDM seeds: last wrist joint (rad) and gripper
-  opening (in $[0, 1]$). ``Turned'' adds the 100 source demonstrations with a turned
-  grasp to the 300; it is the IDM that labels every target. F is E in blue, a check with
-  no policy.}
-  \label{tab:idm}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrr@{}}
-    \toprule
-    & \multicolumn{2}{c}{Last wrist joint} & \multicolumn{2}{c}{Gripper} \\
-    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
-    Collection & 300 demos & Turned & 300 demos & Turned \\
-    \midrule
-    Source, held out & 0.013 & 0.029 & 0.012 & 0.013 \\
-    A (blue cube) & 0.050 & 0.043 & 0.018 & 0.016 \\
-    D (blue $9 \times 7 \times 6$ block) & 0.018 & 0.028 & 0.082 & 0.062 \\
-    E (red $6 \times 9 \times 6$ block) & 0.785 & 0.274 & 0.035 & 0.016 \\
-    F (blue $6 \times 9 \times 6$ block) & 0.608 & 0.196 & 0.041 & 0.024 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\emph{Appearance costs little.} On A and D the error stays within a few hundredths of a
-radian of the source error, and the blue version of E is labeled no worse than E. The
-gripper error on D varies from 0.033 to 0.113 across seeds, so its difference between the
-two IDMs is noise.
-
-\emph{An unseen motion breaks it.} Without the turned demonstrations the wrist labels of E
-are off by 0.79~rad on average. With them the typical episode is labeled as well as
-the source, and the mean is set by a few episodes with large errors.
-
-\emph{The remaining errors are a full turn.} In 14 of E's 200 episodes the true wrist
-target lies below $-4.5$~rad for more than 10\% of the frames, and only 3 of the 100
-turned source demonstrations go there. These are the episodes the IDM labels worst, with
-the label close to the true target plus $2\pi$ (median signed error 5.8 to 6.1~rad): two
-images do not tell an angle from the same angle one turn away. Inside such an episode
-the label jumps by several radians from one step to the next (Figure~\ref{fig:labels}).
-The label filter (Section~\ref{sec:solution}) drops 21 to 23 of E's episodes, 4 to 5 of
-A's and 0 to 3 of D's; checked against the true targets, it misses 1 or 2 bad episodes on
-E and drops at most 2 good ones, and it lowers the mean wrist error per episode on E from
-0.21 to 0.033~rad. Section~\ref{sec:dann} compares the DANN-adapted IDM (c).
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/labels.png}
-  \caption{Left: IDM labels of the last wrist joint against the true targets in the first
-  episode of E that the label filter drops (IDM seed 0). Right: largest step of an arm
-  joint per episode, true targets of the 300 source demonstrations against the labels of
-  E's 200 videos (log scale); the dashed line is the filter's 2~rad.}
-  \label{fig:labels}
-\end{figure}
-
-\subsection{Unadapted IDM (b)}
-\label{sec:idmpolicy}
-Table~\ref{tab:idmpolicy} reports the policies trained on the source demonstrations plus
-the pseudo-labeled videos of A, D and E: 195 to 200 of the 200 episodes after the filter
-on A and D, 177 to 179 on E. Without any target action they reach 83.0\% on A, 83.7\% on D
-and 95.0\% on E, from 0.3\%, 0\% and 0\% for the baseline. On D this is 17 points above
-augmentation and 9 below the oracle; on E it is level with the oracle (87\% to 97\% per
-seed). On A augmentation remains better (98.7\%).
-
-\begin{table}[t]
-  \caption{Unadapted IDM (b): source plus the target's pseudo-labeled videos. Test
-  success over 100 rollouts per seed; 95\% Wilson interval over the 300 pooled rollouts.
-  ``E, no filter'' is the ablation without the label filter.}
-  \label{tab:idmpolicy}
-  \centering
-  \small
-  \begin{tabular}{@{}llrrrrrr@{}}
-    \toprule
-    Target & Tested on & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
-    \midrule
-    A & A & 63\% & 89\% & 97\% & \textbf{83.0\%} & 17.8 & [78.3, 86.8] \\
-    A & Source & 88\% & 96\% & 94\% & 92.7\% & 4.2 & [89.1, 95.1] \\
-    D & D & 75\% & 80\% & 96\% & \textbf{83.7\%} & 11.0 & [79.1, 87.4] \\
-    D & Source & 96\% & 94\% & 90\% & 93.3\% & 3.1 & [89.9, 95.6] \\
-    E & E & 98\% & 94\% & 93\% & \textbf{95.0\%} & 2.6 & [91.9, 96.9] \\
-    E & Source & 43\% & 88\% & 82\% & 71.0\% & 24.4 & [65.6, 75.8] \\
-    E, no filter & E & 95\% & 97\% & 94\% & \textbf{95.3\%} & 1.5 & [92.3, 97.2] \\
-    E, no filter & Source & 75\% & 98\% & 85\% & 86.0\% & 11.5 & [81.6, 89.5] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Retention (R5).}
-On A and D, (b) does not lower the source success (92.7\% and 93.3\% against 90.7\%). On E
-it does: 71.0\%, a drop of 19.7 points, so R5 is not met. The drop comes from one seed of
-three, which reaches 43\% on the source against 88\% and 82\%; that seed was already low
-on the source validation rollouts (34\% and 36\% for its two checkpoints). The ablation
-without the filter keeps the source at 86.0\% ($-4.7$ points), but its seed 0 is also its
-lowest (75\%), and the gap between the two variants is within the spread across seeds, so
-we do not attribute the drop to the filter. Nor does the filter change the success on E
-(95.0\% against 95.3\%): ACT tolerates the 10\% of mislabeled episodes. We did not find
-what makes seed 0 fail on the source; a policy that has to learn when to turn may turn on
-the cube as well, which we have not checked.
-
-\subsection{DANN-adapted IDM (c)}
-\label{sec:dann}
-A rule fixed before the target label error was measured decides whether (c) goes further:
-DANN improves on a target if its target sMAE is at least 5\% below the lowest of the three
-seeds of the unadapted IDM (0.0293 on A, 0.0349 on D, 0.0650 on E); only then are seeds 1
-and 2 and policies (c) trained. One training seed (0) was run on A, D and E, and on D a
-control with $\lambda = 0$ (Section~\ref{sec:solution}). Table~\ref{tab:dann} and
-Figure~\ref{fig:dann} give their label error against the true actions, which serve here
-for evaluation only (R1).
-
-\begin{table}[t]
-  \caption{Label error of IDM seed 0 against the true targets, for evaluation only (R1):
-  sMAE on the 50 held-out source demonstrations and on the 200 videos of the target; mean
-  absolute error of the last wrist joint (rad) and of the gripper opening on the target;
-  videos the 2~rad label filter drops (of 200). (b) is the unadapted IDM.}
-  \label{tab:dann}
-  \centering
-  \small
-  \begin{tabular}{@{}llrrrrr@{}}
-    \toprule
-    IDM & Target & Source sMAE & Target sMAE & Wrist & Gripper & Dropped \\
-    \midrule
-    (b) Unadapted & A & 0.020 & 0.030 & 0.043 & 0.021 & 5 \\
-    (c) DANN & A & 0.030 & 0.114 & 0.521 & 0.026 & 29 \\
-    \midrule
-    (b) Unadapted & D & 0.020 & 0.065 & 0.031 & 0.113 & 3 \\
-    Control, $\lambda = 0$ & D & 0.021 & 0.607 & 2.684 & 0.134 & 198 \\
-    (c) DANN & D & 0.028 & 0.220 & 0.690 & 0.125 & 145 \\
-    \midrule
-    (b) Unadapted & E & 0.020 & 0.065 & 0.278 & 0.016 & 21 \\
-    (c) DANN & E & 0.028 & 0.198 & 1.054 & 0.024 & 28 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/dann.png}
-  \caption{Label error (sMAE) on each target and videos the label filter drops, IDM seed 0:
-  unadapted IDM (b), the control with $\lambda = 0$ (D only) and DANN (c). True actions for
-  evaluation only (R1).}
-  \label{fig:dann}
-\end{figure}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{figures/dann_curves.png}
-  \caption{DANN training, seed 0. Left: source validation sMAE per epoch, with the three
-  seeds of the unadapted IDM. Right: the discriminator's loss; the dashed line is chance
-  ($\ln 2$).}
-  \label{fig:danncurves}
-\end{figure}
-
-\emph{DANN improves on no target.} Its target sMAE is three to four times that of (b):
-0.114 against 0.030 on A, 0.220 against 0.065 on D and 0.198 against 0.065 on E. The label
-filter drops 29, 145 and 28 videos instead of 5, 3 and 21. The error is mostly in the last
-wrist joint (0.52 to 1.05~rad against 0.03 to 0.28), in every phase of the episode, the
-approach included; the other arm joints stay within 0.06~rad. It is a constant offset,
-not full turns: the wrist label is shifted the same way in nearly every episode
-($-0.49 \pm 0.22$~rad per episode on A, $-0.69 \pm 0.09$ on D, $+1.00 \pm 0.60$ on E,
-against at most $+0.17$ for (b)), and at most 4\% of the steps off by more than 0.5~rad are
-a full turn away. The 2~rad filter drops jumps, not an offset, so most of these labels
-would reach the policy. Its source error rises as
-well (0.028 to 0.030 against 0.020). By the rule, DANN gets no further seeds and no policy.
-
-\emph{Target images in the batches change the weights.} The control without the reversed
-gradient is the worst IDM: sMAE 0.607 on D, with 198 of its 200 videos dropped and a wrist
-offset of $-2.67$~rad. Like DANN, and unlike (b), it passes source and target pairs through
-the encoder in the same batches; that is its only difference from (b), which trains on the
-same 400 source demonstrations. The adversarial term recovers part of the error (0.607 to
-0.220), not down to (b). Batch normalization is not the cause: with its running statistics
-re-estimated on source, mixed or target pairs, weights unchanged, the wrist error of DANN
-stays at 0.41 to 0.85~rad on A and D and 1.01 to 1.05 on E, against 0.03 to 0.05 and 0.28
-to 0.37 for (b). Training with target images in the batch changed the weights. The last
-wrist joint likely takes the damage because it has the largest spread of the arm joints
-(std 0.40 to 0.59~rad against at most 0.31) and the faintest cue in the image, the gripper
-turning about its own axis. These checks use seed 0 only.
-
-\emph{The adversarial game does not settle.} The discriminator's loss stays near chance
-($\ln 2$) in most epochs while its accuracy on source and target validation pairs swings
-between 0 and 1 (Figure~\ref{fig:danncurves}).
-
-\emph{Its policies fail at the grasp.} After this result we still trained the policies (c)
-on seed 0, a departure from the rule, so that (c) also has a success rate. They use the
-recipe of (b), label filter included, which keeps 171, 55 and 172 of the 200 videos of A,
-D and E. Each checkpoint was selected on 100 source validation rollouts and tested once
-(Table~\ref{tab:danpolicy}). On every target (c) is at the level of the source-only
-policy (0.3\%, 0\%, 0\%): the DANN labels add nothing the policy can use. On 50
-validation rollouts per target the object is never lifted in 45 (A), 50 (D) and 50 (E),
-which is consistent with the wrist offset of the labels; the wrist angle in the rollouts
-was not measured. Seeds 1 and 2 are not run.
-
-\begin{table}[t]
-  \caption{Policies (c), seed 0: test success over 100 rollouts, 95\% Wilson interval in
-  brackets, against (b) seed 0.}
-  \label{tab:danpolicy}
-  \centering
-  \small
-  \begin{tabular}{@{}llccc@{}}
-    \toprule
-    Target & Selected & Target success & Source success & (b) seed 0, target / source \\
-    \midrule
-    A & best, epoch 1833 & 6\% [2.8, 12.5] & 94\% [87.5, 97.2] & 63\% / 88\% \\
-    D & last, epoch 1999 & 0\% [0, 3.7] & 84\% [75.6, 89.9] & 75\% / 96\% \\
-    E & best, epoch 1487 & 0\% [0, 3.7] & 63\% [53.2, 71.8] & 98\% / 43\% \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Iterative BCO (g)}
-\label{sec:bco}
-Table~\ref{tab:bco} gives the first round on D, three seeds, each chain starting from the
-policy and IDM of (b) with the same seed. The rollouts of $\pi_0 = $ (b) succeed in 71.0\%,
-88.5\% and 95.0\% of the 200 episodes and add 22,698, 18,074 and 17,191 transitions,
-$\alpha = 0.75$, 0.59 and 0.57 of the 30,400 source transitions. The fine-tuned IDMs keep
-their last epoch, with validation sMAE 0.019. Each $\pi_1$ was selected on source
-validation rollouts and tested once.
-
-\begin{table}[t]
-  \caption{Iterative BCO (g), round 1 ($\pi_1$) on D: test success over 100 rollouts per
-  seed; 95\% Wilson interval over the 300 pooled rollouts. Rollouts: success of $\pi_0$
-  on D over the 200 episodes that fine-tune the IDM. (b) is round 0, the same chain.}
-  \label{tab:bco}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrrr@{}}
-    \toprule
-    & Seed 0 & Seed 1 & Seed 2 & Mean & Std & Wilson 95\% \\
-    \midrule
-    Rollouts of $\pi_0$ on D & 71.0\% & 88.5\% & 95.0\% & 84.8\% & -- & -- \\
-    Selected checkpoint & best, 1688 & last, 1999 & best, 1894 & & & \\
-    $\pi_1$ on D & 95\% & 80\% & 93\% & \textbf{89.3\%} & 8.1 & [85.3, 92.3] \\
-    $\pi_1$ on source & 98\% & 98\% & 95\% & 97.0\% & 1.7 & [94.4, 98.4] \\
-    (b) on D & 75\% & 80\% & 96\% & 83.7\% & 11.0 & [79.1, 87.4] \\
-    (b) on source & 96\% & 94\% & 90\% & 93.3\% & 3.1 & [89.9, 95.6] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-One round raises D from 83.7\% to 89.3\%, 3.4 points below the oracle (92.7\%), and the
-source from 93.3\% to 97.0\%. Per seed the change on D is $+20$, 0 and $-3$ points: the
-gain comes from seed 0, whose $\pi_0$ was the weakest on D and whose rollouts failed most
-often, and the two pooled Wilson intervals overlap. $G_T = 0.96$ (R4), and the source is
-6.3 points above the source-only policy (R5). The policies take 25 to 39~ms per call (95th
-percentile) on the T4 GPU of these rollouts, against 15 to 16~ms on the A10G of the other
-runs; R6 holds on both. The label error of the new IDMs on D, which would show whether the
-gripper error of (b) in grasp and carry fell as expected, is not measured yet, nor are the
-bootstrap intervals of R4 and R5. The comparison with (b) also mixes two effects: the
-fine-tuned IDM trains longer than that of (b).
-
-A policy trained in 3.5~h instead of the 1.15~h estimated, so to stay near our compute
-budget round 2 ran on seeds 0 and 1 only, the first two by number, decided before any
-round 2 run (Table~\ref{tab:bco2}). The rollouts of $\pi_1$ succeed in 92.0\% and 86.5\%
-of the episodes; the IDM, fine-tuned from that of round 1 on the rollouts of both rounds,
-reaches validation sMAE 0.017 and 0.016. Round 2 does not raise D further: per seed,
-$\pi_2$ is 2 and 9 points below $\pi_1$, and on these two seeds the mean goes from 77.5\%
-for (b) to 87.5\% for $\pi_1$ and 82.0\% for $\pi_2$, with overlapping intervals. The
-source rises to 99\% on both seeds. $G_T = 0.88$ against the three-seed oracle (R4), R5
-holds, and the policies take 26 to 27~ms per call (R6). With two seeds and 100 rollouts
-each, the drop from $\pi_1$ to $\pi_2$ is within the noise: a second round brought no
-measurable gain.
-
-\begin{table}[t]
-  \caption{Iterative BCO (g), round 2 ($\pi_2$) on D, seeds 0 and 1: test success over
-  100 rollouts per seed; 95\% Wilson interval over the 200 pooled rollouts. $\pi_1$ and (b)
-  are the same seeds, from Table~\ref{tab:bco}.}
-  \label{tab:bco2}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrr@{}}
-    \toprule
-    & Seed 0 & Seed 1 & Mean & Std & Wilson 95\% \\
-    \midrule
-    Rollouts of $\pi_1$ on D & 92.0\% & 86.5\% & 89.3\% & -- & -- \\
-    Selected checkpoint & last, 1999 & last, 1999 & & & \\
-    $\pi_2$ on D & 93\% & 71\% & \textbf{82.0\%} & 15.6 & [76.1, 86.7] \\
-    $\pi_2$ on source & 99\% & 99\% & 99.0\% & 0.0 & [96.4, 99.7] \\
-    $\pi_1$ on D & 95\% & 80\% & 87.5\% & 10.6 & [82.2, 91.4] \\
-    (b) on D & 75\% & 80\% & 77.5\% & 3.5 & [71.2, 82.7] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Comparison with alternatives}
-Table~\ref{tab:main} holds the comparison on the C4 constraints (C9, C10), and
-Table~\ref{tab:r4} the requirement R4 for (e), (b) and (g).
-
-\begin{table}[t]
-  \caption{Test success on each target and on the source (mean over three seeds, 100
-  rollouts each). (a) and (e) use no target, so their source column is one number; for (b)
-  and (d) it is the range over their targets. (b) is not run on B and C; (c) is seed 0
-  only (Section~\ref{sec:dann}); (g) is on D only, round 2 on seeds 0 and 1 (Section~\ref{sec:bco}).}
-  \label{tab:main}
-  \centering
-  \small
-  \begin{tabular}{@{}l@{\hspace{4pt}}lcccccc@{}}
-    \toprule
-    & Method & A & B & C & D & E & Source \\
-    \midrule
-    (a) & Source only & 0.3\% & 82.3\% & 59.0\% & 0.0\% & 0.0\% & 90.7\% \\
-    (e) & Augmentation & \textbf{98.7\%} & \textbf{90.7\%} & \textbf{68.0\%} & 66.7\% & 0.3\% & 95.0\% \\
-    (b) & Unadapted IDM & 83.0\% & -- & -- & 83.7\% & \textbf{95.0\%} & 71.0--93.3\% \\
-    (c) & DANN-adapted IDM & 6\% & -- & -- & 0\% & 0\% & 63--94\% \\
-    (g) & Iterative BCO, round 1 & -- & -- & -- & 89.3\% & -- & 97.0\% \\
-    (g) & Iterative BCO, round 2 & -- & -- & -- & 82.0\% & -- & 99.0\% \\
-    (d) & Oracle & 85.7\% & 88.3\% & 46.0\% & \textbf{92.7\%} & 89.0\% & 87.0--96.3\% \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\begin{table}[t]
-  \caption{R4 for the augmentation baseline (e), the unadapted IDM (b) and round 1 of
-  iterative BCO (g): gain over the
-  source-only policy in points, and its fraction $G_T$ of the oracle's gain, from the means
-  of Table~\ref{tab:main}. R4 is met when $G_T \geq 0.5$. On B the oracle's gain is within
-  the seed spread; on C the oracle is below the baseline, so R4 is inconclusive.}
-  \label{tab:r4}
-  \centering
-  \small
-  \begin{tabular}{@{}lrrrrrrr@{}}
-    \toprule
-    Target & Oracle gain & (e) gain & (e) $G_T$ & (b) gain & (b) $G_T$ & (g) gain & (g) $G_T$ \\
-    \midrule
-    A & 85.4 & 98.4 & 1.15 & 82.7 & 0.97 & -- & -- \\
-    B & 6.0 & 8.4 & 1.40 & -- & -- & -- & -- \\
-    C & $-13.0$ & 9.0 & -- & -- & -- & -- & -- \\
-    D & 92.7 & 66.7 & 0.72 & 83.7 & 0.90 & 89.3 & 0.96 \\
-    E & 89.0 & 0.3 & 0.00 & 95.0 & 1.07 & -- & -- \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-The augmentation baseline meets R4 on A, B and D without target data, and R5 on the
-source. On A it leaves nothing to gain. The room for methods that use target videos is on
-D, 26 points between (e) and the oracle, and on E, 89 points, where (e) gains nothing.
-The unadapted IDM (b) meets R4 on A, D and E: it closes 17 of the 26 points on D and all
-of the gap on E. It meets R5 on A and D, not on E (Section~\ref{sec:idmpolicy}). Its
-policies are the same network as the baseline: 15 to 16~ms per call (95th percentile) in
-its 24 test runs (R6). The DANN-adapted IDM (c), on its one seed, does not meet R4
-($G_T$ 0.07, 0.00 and 0.00 on A, D and E), meets R5 on A and D, not on E (63\%)
-(Section~\ref{sec:dann}), and R6: 10 to 25~ms per call (95th percentile) in its six test
-runs, on a laptop GPU. Adapting the IDM transferred negatively: its labels are worse
-than those of (b) on every target, and its policies do no better than the source-only
-policy. One round of iterative BCO (g) meets R4 and R5 on D ($G_T$ 0.96, source 97.0\%)
-and closes about 6 of the 9 points that (b) left to the oracle, mostly through one seed;
-a second round, on two seeds, adds nothing (82.0\%, $G_T$ 0.88) (Section~\ref{sec:bco}).
-
-\subsection{Results on earlier data}
+\section{Results on earlier data}
 \label{sec:earlier}
-The runs below used the data before the grasp-turn change (Section~\ref{sec:data}), with
-one seed. They motivated the choice of data and of the execution scheme and are not
-comparable with the tables above.
+Before the grasp-turn change (Section~\ref{sec:data}), with one seed, the same ACT reached 53\%
+on the stochastic data and 99\% on the deterministic data (Table~\ref{tab:earlier}).
+Executing each chunk open loop, as the proposal planned, dropped success from 98\% to 41\%
+(Table~\ref{tab:execution}).
 
-\begin{table}[t]
-  \caption{Earlier data, one seed: original ACT, 300 source demonstrations. Validation and
-  test success over 100 rollouts each; 95\% Wilson intervals in brackets. The robot-state
-  run breaks R3 and is a reference only.}
+\begin{table}[H]
+  \caption{Earlier data, one seed: validation and test success (100 rollouts each, 95\%
+  Wilson interval). The robot-state run breaks R3 and is a reference only.}
   \label{tab:earlier}
   \centering
   \small
-  \begin{tabular}{@{}llcccc@{}}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcccc@{}}
     \toprule
     & & \multicolumn{2}{c}{Validation (source)} & \multicolumn{2}{c}{Test} \\
     \cmidrule(lr){3-4} \cmidrule(lr){5-6}
@@ -1197,26 +1380,12 @@ comparable with the tables above.
     Deterministic & Images & 61\% & 98\% & 99\% [95, 100] & 7\% [3, 14] \\
     Deterministic & Images + state & 44\% & 66\% & 69\% [59, 77] & 1\% [0, 5] \\
     \bottomrule
-  \end{tabular}
+  \end{tabular*}
 \end{table}
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{../experiments/act_original_curves.png}
-  \caption{Earlier data: validation success per epoch (50 rollouts; 100 at the last
-  epoch) and ACT's validation loss for the three runs of Table~\ref{tab:earlier}. The
-  loss is smooth while success varies between nearby checkpoints.}
-  \label{fig:curves}
-\end{figure}
-
-\paragraph{Execution ablation.}
-Table~\ref{tab:execution} compares four ways of executing the same policy's 20-action
-chunks. Executing each chunk open loop, as the proposal planned, drops success from 98\%
-to 41\%, and re-querying more often without averaging is worse.
-
-\begin{table}[t]
-  \caption{Execution of the 20-action chunks: earlier deterministic-data policy, 100
-  source validation rollouts, one seed.}
+\begin{table}[H]
+  \caption{Execution of the 20-action chunks: earlier policy, 100 source validation
+  rollouts.}
   \label{tab:execution}
   \centering
   \small
@@ -1231,232 +1400,5 @@ to 41\%, and re-querying more often without averaging is worse.
     \bottomrule
   \end{tabular}
 \end{table}
-
-\clearpage
-\section{Discussion and Conclusions}
-\label{sec:discussion}
-% Interpret results, state whether the C4 constraints were met and why.
-% C11: limitations and advantages.
-
-\paragraph{Were the constraints met?}
-R2 is decided (300 demonstrations). R1 holds by design: the IDM trains on source data,
-target videos enter only as images, the label filter reads labels only, and true target
-actions serve only the oracle, the label-error diagnostic and evaluation. R3 and R6 are
-met by every model measured: images only, at most 18~ms per call on the A10G, 39~ms
-for (g) on a T4 and 25~ms for (c) on a laptop GPU. The augmentation
-baseline meets R4 on A, B and D, not on E ($G_T = 0.00$), and R5 on the source. The
-unadapted IDM (b) meets R4 on A, D and E ($G_T$ 0.97, 0.90, 1.07) and R5 on A and D; on E
-it does not meet R5 (a drop of 19.7 points, from one seed of three). The DANN-adapted IDM
-(c), one seed, meets R4 on no target and R5 on A and D; on E its source success drops by
-27.7 points. Iterative BCO (g), run on D only, meets R4 and R5 in both rounds ($G_T$
-0.96 and 0.88; 97.0\% and 99.0\% on the source); it lets the policy act on the target, a departure from the
-proposal's videos-only setting.
-
-\paragraph{Appearance does not need target videos.}
-The source-only policy fails on everything that is not plain red, and colour jitter on
-the same source data removes that failure, on the blue cube and on objects it was never
-tuned for (texture, black, white). On an appearance shift, target videos compete with an
-alternative that needs no target data and already exceeds the oracle on A.
-
-\paragraph{Behaviour does.}
-Augmentation changes what the policy tolerates in the image, not what it does. When the
-target needs another grasp it gains little (D: 66.7\% against an oracle of 92.7\%) or
-nothing (E: 0.3\%). Labeled source demonstrations of the turned grasp do not help
-either (2.3\% on E): what is missing is when to turn, which only the target shows. These
-are the targets where action-free videos can add something, and they do: with
-pseudo-labels from an IDM that was never adapted, the policy reaches 83.7\% on D and
-95.0\% on E, close to or level with the oracle. On A, where only the colour changes, the
-same videos give 83.0\%, below augmentation (98.7\%). Adapting the IDM with DANN helped on
-none of them. On A and D the unadapted IDM already labels within a few hundredths of its
-source error (Section~\ref{sec:idm}), which leaves little to gain. On E the action itself
-changes, a different wrist motion, while DANN assumes the same task under another
-appearance: aligning features cannot supply a motion the labeled data do not show.
-
-\paragraph{The IDM transfers actions it has seen.}
-The IDM needed labeled source demonstrations of the turned grasp: without them its wrist
-labels on E are off by 0.79~rad, and with them E is labeled almost as well as the source.
-The videos then supply what the source data cannot, \emph{when} to turn. The method
-therefore extends a policy to a new object whose motions are already in the labeled
-data, not to a new motion. Appearance barely affects the IDM (Table~\ref{tab:idm}),
-which leaves little for adaptation to correct. Giving the IDM the target's motions, through
-the policy's own rollouts in iterative BCO, did more than aligning its features: one round
-on D gave 89.3\% against 83.7\% for (b). The gain rests on one seed of three, a second
-round did not extend it, and we have not measured whether the labels improved, so this is
-an indication, not a result.
-
-\paragraph{Demonstration variability.}
-On the earlier data the same code and budget gave 99\% or 53\% depending on how the
-demonstrations were generated. The ACT paper reports the same direction between scripted
-and human demonstrations \citep{zhao2023act}.
-
-\paragraph{Checkpoint and seed variance.}
-Neither the lowest validation loss nor the last epoch is a reliable choice: in the 30
-runs of Figure~\ref{fig:selection} the selected checkpoint was \emph{best} 13 times and
-\emph{last} 17 times, with differences of up to 79 points. Selection needs closed-loop rollouts.
-Across seeds, source success ranges from 77\% to 100\% for the baseline, one oracle run
-failed (C, seed 0), and one run of (b) lost the source (E, seed 0), so three seeds give
-wide intervals; the Wilson intervals pool the rollouts of
-the three seeds and do not include that spread. \todo{Cite prior reports of this effect (not yet in the
-bibliography).}
-
-\paragraph{What went wrong.}
-\label{sec:whatwentwrong}
-We first wrote our own image-only ACT with the proposal's settings: joint increments,
-chunks of 10 executed open loop, stochastic demonstrations. With 100, 200 and 300
-demonstrations it reached 23\%, 49\% and 31\% validation success (one seed each); even
-from training initial states it succeeded only 60--70\% of the time, and most failures
-were missed grasps. Temporal ensembling made it worse (21\% and 14\% for 200 and 300
-demonstrations), because averaging increments predicted from different states is not
-well defined. We replaced it with the original ACT, absolute targets and deterministic
-demonstrations. One oracle run for target C also failed (Section~\ref{sec:results}), and
-our first choice of targets could not answer the research question, because
-augmentation solves them (Section~\ref{sec:targetE}). The IDM could not label E from the
-300 source demonstrations, which led to the turned source demonstrations, and it
-confuses wrist angles one full turn apart, which led to the label filter
-(Section~\ref{sec:idm}). DANN made the labels worse on every target, its control without
-the reversed gradient worst of all, and its discriminator never settled; by the rule fixed
-before measuring, we stopped at one seed. We still trained its policies on that seed, a
-departure from the rule; they reach the level of the source-only policy
-(Section~\ref{sec:dann}).
-
-\paragraph{Limitations.}
-\begin{itemize}
-  \item \textbf{Simplified task.} The object's yaw, the arm's start pose and the expert's
-  speed and grasp angle are fixed, and the start area is $20 \times 20$~cm. The
-  stochastic reference (53\%) shows that the baseline does not handle stock OCBench
-  variability.
-  \item \textbf{Simulation only.} Target videos come from the same simulator and expert
-  as the source, so the only shift is the object.
-  \item \textbf{Protocol change.} The expert lost its grasp turns after the 100-demonstration
-  result; R2 was not revisited.
-  \item \textbf{Oracle.} Every checkpoint, the oracle's too, is selected on source
-  validation rollouts, which may understate the oracle on its target. The 0.75~cm
-  clearance makes C fragile, and its oracle gives no usable gap.
-  \item \textbf{Target E.} It was designed after the augmentation results. Its expert
-  succeeds in 93.9\% of attempts, which bounds the oracle. The IDM trains on 100 source
-  demonstrations that the policies do not see.
-  \item \textbf{IDM coverage.} The IDM labels only motions present in the labeled source
-  data, and it cannot tell wrist angles one turn apart; the filter drops about 10\% of
-  E's videos, those that need the wrist below about $-4.5$~rad, so the policy sees fewer
-  of those poses.
-  \item \textbf{Targets of (b).} (b) was run on A, D and E only; B and C give no usable
-  gap.
-  \item \textbf{Augmentation.} One setting, not tuned; its hue range covers every colour,
-  the favourable case. The screening of candidates used 20 rollouts per value.
-  \item \textbf{Evaluation noise.} GPU rendering is not bit-exact: two renders of the
-  same state can differ by one intensity level in a few pixels. With our earlier
-  reimplementation this flipped 11 of 40 episode outcomes when the same seeds were
-  rerun.
-  \item \textbf{Adversarial alignment.} DANN aligns marginal feature distributions; it
-  does not guarantee that actions remain readable from the aligned features
-  \citep{zhao2019invariant}, and it is weaker for regression than for classification
-  \citep{nejjar2023daregram}. Here DANN raised mostly the wrist error, in every phase
-  (Section~\ref{sec:dann}), as a constant offset. Our DANN result has one training seed,
-  its settings were fixed and not tuned (R1), and its cause, target images in the batches
-  changing the weights, is shown on that seed only.
-  \item \textbf{Iterative BCO.} D only; round 2 on two seeds of three because of the
-  compute budget. The policy acts on the target in simulation, which the proposal's
-  videos-only setting excludes. The fine-tuned IDM trains longer than that of (b), so part
-  of the gain may come from training alone, and its label error on D is not measured yet.
-  \item \textbf{Operations.} The original ACT code cannot resume, so a preempted cloud
-  run restarts from zero.
-\end{itemize}
-
-\paragraph{Advantages.}
-The method needs no target actions and no simulator state, and it reaches the oracle's
-level on E, where augmentation fails. The IDM runs offline, once per video, so the
-deployed policy is the unchanged original ACT and costs the same as the baseline (15 to
-16~ms per call). The pseudo-labels are in the policy's own action space, so any policy
-that trains on joint targets can use them, and one IDM serves every target.
-
-\paragraph{Conclusions of the baselines.}
-Before the methods that use target videos, the measured baselines give five conclusions.
-(1) An appearance shift does not need target videos: augmentation of the source data
-reaches 98.7\% on A, above the oracle. (2) A behaviour shift does: on E the source-only
-policies reach at most 2.3\% and the oracle 89.0\%. (3) The methods that use target
-videos must be judged on E and D, where augmentation leaves 89 and 26 points to the
-oracle; A only checks the pipeline. (4) B and C give no usable gap. (5) Success varies by
-tens of points across seeds and checkpoints, so every comparison needs several seeds and
-selection by rollouts.
-
-\paragraph{Conclusions of the unadapted IDM.}
-(1) Action-free videos labeled by an IDM trained on source data are enough to train the
-policy: (b) recovers 97\%, 90\% and 107\% of the oracle's gain on A, D and E. (2) They pay
-off when the behaviour changes: on D (+17 points over augmentation) and on E (95.0\%
-against 0.3\%); on A augmentation is better. (3) The IDM must have seen the motion in
-labeled source data, and its errors are full turns of the wrist, which a filter on the
-labels removes without changing the success. (4) R5 is met on A and D, not on E, where one
-seed of three loses the source.
-
-\paragraph{Conclusions of DANN.}
-(1) In one training seed, DANN made the IDM's labels three to four times worse on A, D and
-E, and its policies, trained on that seed against the rule, reach 6\%, 0\% and 0\%, the
-level of the source-only policy. (2) The control without the reversed gradient is worse
-still: training with target images in the batches changes the weights, not the
-batch-normalization statistics, and shifts the wrist labels by a constant offset. (3) On A and D the unadapted IDM left little for alignment to correct,
-and on E the change is in the action, not in the appearance.
-
-\paragraph{Conclusions of iterative BCO.}
-(1) One round on D, with the policy's own rollouts in the IDM's training data, reaches
-89.3\% against 83.7\% for (b) and 92.7\% for the oracle, and keeps the source (97.0\%).
-(2) The gain is $+20$, 0 and $-3$ points per seed, so three seeds do not establish it.
-(3) A second round, on seeds 0 and 1, does not raise D further (82.0\% against 87.5\% for
-round 1 on the same seeds, within the noise) and raises the source to 99.0\%.
-(4) The label error and the bootstrap intervals are left to future work.
-
-\paragraph{Conclusion.}
-In our setting, adapting the IDM adds nothing to (b): action-free videos labeled by an
-unadapted IDM recover 0.90 and 1.07 of the oracle's gain on D and E and retain the source
-on A and D, while DANN degrades the labels. Videos are what a change of behaviour needs,
-provided the IDM has seen the motion in labeled source data; letting the policy show the
-IDM the target's motions, one round of iterative BCO, may close part of the remaining gap
-on D, and a second round adds nothing measurable.
-
-\section*{Contributions}
-All members collaborated on and reviewed the report.
-\todo{Update to what each member did.}
-
-\begin{center}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{6.7cm}@{}}
-\toprule
-Member & Role & Tasks \\
-\midrule
-Brik Meza & Data and evaluation & Simulation, expert demos, datasets, splits, rollouts, metrics \\
-Myriam Dardour & Adversarial adaptation and iterative BCO &
-  DANN (c): protocol, discriminator and adversarial training code, $\lambda = 0$ control;
-  write-up of (c) as a negative result. Iterative BCO (g): protocol, rollout and
-  fine-tuning code, cost estimate and budget rule, round 1 on D (three seeds) and
-  round 2 (seeds 0 and 1) on Modal, published data; write-up of (g) \\
-Zheng Ye Zhang & Inverse dynamics model & IDM architecture and training, pseudo-labeling, error analysis \\
-Gonzalo Mill\'an Garc\'ia & Baselines and alternatives & Policy training, baselines, alternative methods, comparisons \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\section*{Generative AI disclosure}
-% Required by the course: disclose and justify any generative-AI use
-% (McGill GPS guidelines). Must match docs/ai-use-log.md.
-We used ChatGPT and Codex (OpenAI) and Claude and Claude Code (Anthropic), following
-McGill's guidelines on generative AI in research. They assisted with (i) the literature
-search and bibliography formatting; (ii) document structure and draft prose of the
-proposal and this report; (iii) software: simulator changes in our OCBench fork, seeded
-data collection and replay checks, dataset publishing, the training and evaluation
-infrastructure, a first ACT reimplementation and its diagnostics, the adapter that runs
-the original ACT, and tests; (iv) running and summarizing the baseline, oracle and
-augmentation experiments that a team member approved, including the screening of
-candidate targets and the definition of target E, the reproduction of the IDM with three
-seeds, its label filter and the policies of method (b); and (v) the figures of this report. We used them to cover more engineering than a four-person
-course project otherwise allows, so that the team's time went to design decisions and
-analysis. The team directed the work, made the design decisions (scene, data sizes,
-protocol, ACT settings) and approved every paid run. Verification: automated tests,
-exact replay of stored episodes, end-to-end training and evaluation tests, and an
-independent review of the ACT adapter against the upstream code; every reported number
-comes from logged runs. The team revised the text and checked claims and citations
-against the sources. \todo{Update from docs/ai-use-log.md before submission, including
-the IDM and DANN work.}
-
-\bibliographystyle{unsrtnat}
-\bibliography{../references}
 
 \end{document}

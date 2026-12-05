@@ -244,3 +244,17 @@ The colour does not make E's labels worse, so F gives DANN nothing to fix; it is
 as a target. Open for the team: compare DANN with colour jitter on the IDM by label error on
 A and D first.
 
+### Policies on F (28 November 2026)
+
+Selected checkpoints, 50 validation rollouts on F each (seeds 900,000 to 900,049), local
+RTX 5060 Laptop GPU; `outputs/<run>/n300/seed<k>/validation_F/results.json`, not on the Hub.
+
+| Policy | Seed 0 | Seed 1 | Seed 2 |
+|---|---:|---:|---:|
+| (a) `act_deterministic` | 0% | 0% | 0% |
+| (e) `act_augment` | 0% | 0% | 0% |
+| (b) `act_idm_E` | 0% | 0% | 0% |
+| (d) `act_oracle_E` | 0% | 0% | 0% |
+
+No policy for E transfers to E in blue, the oracle included. No policy is trained on F.
+

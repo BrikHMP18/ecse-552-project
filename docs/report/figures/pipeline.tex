@@ -1,0 +1,76 @@
+% Figure: our method's pipeline (a) and the IDM (b) and ACT (c) architectures.
+% Colours match Figure 1: green = source (labeled), purple = target (videos only).
+\definecolor{srcC}{RGB}{0,140,105}
+\definecolor{tgtC}{RGB}{110,60,160}
+\definecolor{idmC}{RGB}{213,94,0}
+\definecolor{actC}{RGB}{0,114,178}
+\definecolor{attC}{RGB}{140,140,140}
+\begin{tikzpicture}[
+    font=\footnotesize, >={Stealth[length=2.2mm]},
+    box/.style={draw, rounded corners=2pt, line width=0.9pt, align=center,
+      minimum width=3.3cm, minimum height=1.05cm, inner sep=2pt},
+    blk/.style={draw, rounded corners=2pt, line width=0.8pt, align=center,
+      minimum height=0.95cm, inner sep=3pt},
+    lab/.style={font=\scriptsize, align=center},
+    ttl/.style={font=\footnotesize\bfseries, anchor=west},
+    arr/.style={->, line width=0.9pt}]
+  % ---------------------------------------------------------------- (a) pipeline
+  \node[ttl] at (0, 0.95) {(a) Our method (b): label the target videos with an IDM, then train ACT};
+  \node[box, color=srcC, fill=srcC!8, text=black] (src) at (1.75, 0)
+    {\textbf{Source demonstrations}\\300 (+100 turned)\\images + actions};
+  \node[box, color=idmC, fill=idmC!8, text=black] (idm) at (6.95, 0)
+    {\textbf{IDM} $f_\theta$\\$(o_t, o_{t+1}) \mapsto \hat{a}_t$};
+  \node[box, color=tgtC, fill=tgtC!6, text=black, dashed] (tgt) at (12.15, 0)
+    {\textbf{Target videos}\\200 per target\\images only};
+  \node[box, color=tgtC, fill=tgtC!6, text=black] (lbl) at (6.95, -2.05)
+    {\textbf{Labeled target videos}\\images + IDM actions};
+  \node[box, color=actC, fill=actC!8, text=black] (act) at (1.75, -2.05)
+    {\textbf{ACT policy}\\images $\mapsto$ 20 actions};
+  \node[box, color=attC, text=attC, dashed] (dann) at (12.15, -2.05)
+    {\textbf{Attempt (c): DANN}\\discriminator:\\source or target frames?};
+  \draw[arr, srcC] (src) -- node[above, lab, text=black] {(1) train} (idm);
+  \draw[arr, tgtC] (tgt) -- node[above, lab, text=black] {frame pairs} (idm);
+  \draw[arr, idmC] (idm) -- node[right, lab, text=black] {(2) label} (lbl);
+  \draw[arr, tgtC] (lbl) -- node[above, lab, text=black] {(3) train} (act);
+  \draw[arr, srcC] (src) -- node[right, lab, text=black] {(3) train} (act);
+  \draw[<->, line width=0.8pt, attC, dashed] (idm.south east) -- node[midway, below left=0pt, lab]
+    {reversed\\gradient} (dann.north west);
+  % ---------------------------------------------------------------- (b) IDM
+  \node[ttl] at (0, -3.35) {(b) IDM, one per training seed, shared by every target};
+  \foreach \img/\txt [count=\i] in {idm_ot/{$o_t$}, idm_ot1/{$o_{t+1}$}, idm_diff/{$o_{t+1}-o_t$}} {
+    \node[inner sep=0, draw=black!30] (i\i) at ({0.6 + 1.2*(\i-1)}, -4.4)
+      {\includegraphics[width=1.05cm]{figures/arch/\img.png}};
+    \node[lab, above=0pt of i\i] {\txt};
+  }
+  \node[lab, below=1pt of i2] {per camera: 9 channels, $128 \times 128$};
+  \node[blk, color=idmC, text=black, minimum width=2.3cm] (res) at (5.2, -4.4)
+    {ResNet-18\\shared, ImageNet};
+  \node[blk, color=idmC, text=black, minimum width=1.9cm] (cat) at (7.75, -4.4)
+    {concat\\$3 \times 512$};
+  \node[blk, color=idmC, text=black, minimum width=1.9cm] (mlp) at (10.0, -4.4)
+    {MLP\\512 hidden};
+  \node[blk, color=idmC, fill=idmC!8, text=black, minimum width=2.0cm] (out) at (12.75, -4.4)
+    {$\hat{a}_t \in \mathbb{R}^7$\\6 joints + gripper};
+  \draw[arr] (i3.east) ++(0.08, 0) -- (res);
+  \draw[arr] (res) -- node[above, lab] {$\times 3$} (cat);
+  \draw[arr] (cat) -- (mlp);
+  \draw[arr] (mlp) -- node[above, lab] {MSE} (out);
+  % ---------------------------------------------------------------- (c) ACT
+  \node[ttl] at (0, -5.75) {(c) Policy: the original ACT, unchanged, images only};
+  \foreach \img/\txt [count=\i] in {cam_front/front, cam_side/side, cam_wrist/wrist} {
+    \node[inner sep=0, draw=black!30] (c\i) at ({0.6 + 1.2*(\i-1)}, -6.8)
+      {\includegraphics[width=1.05cm]{figures/arch/\img.png}};
+    \node[lab, above=0pt of c\i] {\txt};
+  }
+  \node[lab, below=1pt of c2] {robot state set to zero (R3)};
+  \node[blk, color=actC, text=black, minimum width=2.3cm] (bb) at (5.2, -6.8)
+    {ResNet-18\\per camera};
+  \node[blk, color=actC, text=black, minimum width=4.2cm] (tr) at (8.85, -6.8)
+    {Transformer encoder (4) -- decoder (7)\\CVAE, latent $z = 0$ at test};
+  \node[blk, color=actC, fill=actC!8, text=black, minimum width=2.0cm] (chunk) at (12.75, -6.8)
+    {$\hat{a}_{t:t+20}$\\joint targets, 2~s};
+  \draw[arr] (c3.east) ++(0.08, 0) -- (bb);
+  \draw[arr] (bb) -- (tr);
+  \draw[arr] (tr) -- node[above, lab] {$L_1$} (chunk);
+  \node[lab, anchor=north east] at ([yshift=-1pt]chunk.south east) {temporal ensembling, 10~Hz};
+\end{tikzpicture}

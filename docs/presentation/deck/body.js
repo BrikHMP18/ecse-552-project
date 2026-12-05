@@ -715,6 +715,20 @@ todoSlide("Backup", "Backup", [
     "(report/figures/dann.png) and training curves (dann_curves.png); (b) per seed"],
 ]);
 
+{
+  const s = band("Backup", "Backup demo: (b) places block E by turning the gripper");
+  const y = img(s, `${GIF}/demo_b_E.gif`, 1.0, 1.35, 11.33, 680 / 224, "Looping rollout of " +
+    "policy (b) on block E, seen by the front, side and wrist cameras: the gripper turns by 90 " +
+    "degrees, grasps across the 6 cm side and places the block in the goal square", "Demo GIF");
+  s.addText("Front, side and wrist cameras. (b), seed 0, trained on source demos plus the " +
+    "IDM-labeled videos of E, with no target action; validation seed 900,000.",
+    { x: 1.0, y: y + 0.15, w: 11.33, h: 0.6, fontSize: 14, color: C.text1, align: "center",
+      valign: "top", margin: 0, isTextBox: true, objectName: "Demo caption" });
+  source(s, "(b) on E: 95.0 ± 2.6% test success over 3 seeds (seed 0: 98%); docs/experiments/target_E.md.");
+  s.addNotes("Backup demo if the live video fails. Rollout of the (b) policy, seed 0, on block E " +
+    "(validation seed 900,000, success in 6.3 s). The wrist turns by 90 degrees before the grasp.");
+}
+
 (async () => {
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);
