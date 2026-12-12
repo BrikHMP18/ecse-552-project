@@ -309,7 +309,8 @@ off-centre along $y$, where the 9~cm side leaves 1.5~cm. Failed attempts are not
 \begin{table}[t]
   \caption{Objects and collections. Each target collection is 200 action-free videos; its
   stored actions serve only the oracle and evaluation. Demonstrations average 70 to 76
-  steps (about 7~s). The turned-grasp source collection trains only the IDM
+  steps (about 7~s). The turned-grasp source collection trains only the labelers: the IDM
+  and the LAQ read its images, and the decoder $g$ its actions; no ACT policy sees it
   (Section~\ref{sec:targetE}).}
   \label{tab:objects}
   \centering
@@ -325,7 +326,7 @@ off-centre along $y$, where the 9~cm side leaves 1.5~cm. Failed attempts are not
     C & $9 \times 7 \times 6$, red & Geometry, grasp width & 200 & 300,000 & 100\% \\
     D & $9 \times 7 \times 6$, blue & All three & 200 & 400,000 & 100\% \\
     E & $6 \times 9 \times 6$, red & Behaviour & 200 & 500,000 & 93.9\% \\
-    Source, turned & $6 \times 6 \times 6$, red & (IDM only) & 100 & 600,000 & 100\% \\
+    Source, turned & $6 \times 6 \times 6$, red & (labelers only) & 100 & 600,000 & 100\% \\
     \bottomrule
   \end{tabular*}
 \end{table}
@@ -395,26 +396,21 @@ an MLP regresses the action with a mean-squared-error loss on source transitions
 \begin{equation}
   \mathcal{L}_{\text{act}}(\theta) = \mathbb{E}_{(o_t, a_t, o_{t+1}) \sim \mathcal{D}_S}
   \big\| f_\theta(o_t, o_{t+1}) - a_t \big\|_2^2 .
+  \label{eq:idm}
 \end{equation}
 The IDM is easier to learn from few labels than the policy because it does not need to
 model the expert's intent, only the effect of an action that already happened
-\citep{morin2026idmssil}. Its split takes blocks of ten source episodes, eight for
-training and two for validation.
-The encoder is an ImageNet-pretrained ResNet-18 applied to each camera at $128 \times 128$
-pixels; its first layer takes nine channels ($o_t$, $o_{t+1}$ and their difference), with
-the pretrained filters split between the two frames and the difference channels starting
-at zero. The three 512-dimensional camera features are concatenated and an MLP (one
-hidden layer of 512 units) outputs the policy's own action space: six absolute joint
-targets and the gripper opening, standardized with the source training statistics. It
-trains for 20 epochs with AdamW (batch 64, learning rate $3 \times 10^{-4}$, cosine
-decay, weight decay $10^{-4}$), and the epoch with the lowest standardized mean absolute
-error (sMAE) on source validation transitions is kept (0.023 to 0.026 over six runs). One
-IDM labels every target: the one trained on the 300 source demonstrations plus 100 with
-a turned grasp (Section~\ref{sec:targetE}); choosing an IDM per target by its label error
-would use target actions (R1). The policy with training seed $k$ uses the labels of the
-IDM with seed $k$, so the spread across seeds includes the IDM's.
+\citep{morin2026idmssil}. The encoder is an ImageNet-pretrained ResNet-18 applied to each
+camera at $128 \times 128$ pixels; its first layer takes nine channels ($o_t$, $o_{t+1}$
+and their difference), with the pretrained filters split between the two frames and the
+difference channels starting at zero. The three 512-dimensional camera features are
+concatenated and an MLP (one hidden layer of 512 units) outputs the policy's own action
+space: six absolute joint targets and the gripper opening, standardized with the source
+training statistics. Its training data, procedure and checkpoint rule are fixed in
+Section~\ref{sec:training-idm}.
 
 \paragraph{Attempted extension: domain-adversarial adaptation (c).}
+\label{sec:dann-method}
 
 Following DANN \citep{ganin2016dann}, a domain discriminator $d_\phi$ receives the IDM's
 features $h_\theta$ for source and target frame pairs and is trained with binary
@@ -458,9 +454,23 @@ a departure from the proposal, agreed by the team before the runs: the IDM still
 images only, and the stored actions of the D videos are never read.
 
 \paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
-\todo{Zheng: method (h): the LAQ of \citet{ye2025lapa} scaled down (44.8M parameters), the
-action decoder $g$ trained on the labeled source demonstrations, labels in the IDM's
-format, one seed.}
+LAPA \citep{ye2025lapa} learns latent actions from action-free video: a C-ViViT encoder
+with a noise-substituted vector quantizer turns each frame pair into a discrete latent
+action, a decoder reconstructs the second frame from the first and the code, and a large
+vision-language policy is then fine-tuned to map codes to robot actions. We run its first
+stage as a labeler, faithfully: the official latent action quantization (LAQ) code is
+vendored unedited (commit \texttt{46aca51}) and scaled down for cost (128~px, dim 512,
+$4 + 4$ transformer layers, 8 heads: 44.8M parameters against the official 356.4M), with
+the three cameras stacked as nine channels. The LAQ trains on the images only (R1) of the
+300 source demos, the 100 turned demos and the 200 videos of each target, on frame pairs
+six steps apart (0.6~s at 10~Hz); labels use adjacent pairs, the paper's own procedure,
+each pair getting a four-token code from an eight-entry codebook ($8^4 = 4096$ latent
+actions). Because the original's later stages fine-tune a policy and cannot label an
+observed transition, we train a decoder $g(o_t, z_t)$ --- a ResNet-18 shared by the three
+cameras plus an MLP on the quantized embedding --- on the 300 source and 100 turned demos
+only; it predicts the same absolute targets as the IDM. The frozen LAQ and $g$ label each
+target video in the IDM's format, and ACT trains on the same kept episodes as (b). One
+seed. The two training stages are specified in Section~\ref{sec:training-lapa}.
 
 \paragraph{Policy.}
 The policy is the original ACT \citep{zhao2023act}, run from the authors' code through a
@@ -472,10 +482,12 @@ a 32-dimensional latent $z$, set to 0 at test. The loss is
   \mathcal{L}_{\text{ACT}} = \big\| \hat{a}_{t:t+H} - a_{t:t+H} \big\|_1 +
   \beta \, D_{\mathrm{KL}}\big( q(z \mid a_{t:t+H}, o_t) \,\|\, \mathcal{N}(0, I) \big),
   \qquad \beta = 10 .
+  \label{eq:act}
 \end{equation}
-We keep the hyperparameters of the ACT repository (batch 8, learning rate $10^{-5}$, weight
-decay $10^{-4}$, 2,000 epochs); the only change is a zero robot-state input, so the policy
-sees images only (R3).
+All hyperparameters are the ACT repository's and are fixed in
+Section~\ref{sec:training-act}, together with the training data of each variant; the only
+change from the repository is a zero robot-state input, so the policy sees images only
+(R3).
 
 \paragraph{Actions and execution.}
 Policies are trained on absolute joint targets, $q^{\ast}_t = q_t + a_t \odot c$ for the arm \todo{Notation: $a_t$ here are increments,
@@ -485,12 +497,6 @@ each target back into the increment the simulator expects. At test time the poli
 queried at every step and ACT's temporal ensembling averages the overlapping chunks: the
 executed target is $\sum_i w_i \hat{q}^{(i)}_t / \sum_i w_i$ with
 $w_i = \exp(-k\,i)$, $k = 0.01$, where $i = 0$ is the oldest prediction for step $t$.
-
-\paragraph{Training on several collections.}
-A run's episodes are the source demonstrations followed by the target episodes, with true
-actions for the oracle and IDM pseudo-labels otherwise; ACT's 80/20 split is drawn over all
-of them. The exporter never reads the stored actions or states of a pseudo-labeled episode
-(R1, R3).
 
 \paragraph{Label filter.}
 A pseudo-labeled episode is discarded when its labels move an arm joint by more than
@@ -505,6 +511,136 @@ from one finding: our first policy, a reimplementation of ACT with the proposal'
 did not exceed 49\% validation success on the source cube
 (Section~\ref{sec:whatwentwrong}), so we adopted the original ACT and its conventions.
 
+\subsection{Training specifications}
+\label{sec:training}
+This section fixes, per model, the data it trains on, the training procedure and how the
+trained model is used downstream. Every setting was fixed in the repository's
+configuration before any result and is never chosen with target actions or target success
+(R1).
+
+\subsubsection{Inverse dynamics model (b)}
+\label{sec:training-idm}
+Table~\ref{tab:idmdata} lists the data each stage of (b) reads. The IDM trains on about
+30,400 transitions (70 to 76 steps per episode) of the 400 labeled source demonstrations,
+each collection split in blocks of ten episodes, eight for training and two for
+validation. The 50 held-out source demonstrations measure the labelers' test error only;
+the target videos enter only after training, as image-only inputs.
+
+\begin{table}[t]
+  \caption{Training data of the IDM labeler (b). The source and turned collections train
+  it with their true actions; the held-out demos measure its test error. The target
+  collections store expert actions, but the IDM never reads them: they serve the oracle
+  (d) and the label-error diagnostics only (R1), and are pseudo-labeled after training.}
+  \label{tab:idmdata}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrl@{}}
+    \toprule
+    Collection & Episodes & Train / val & Labels \\
+    \midrule
+    Source & 300 & 240 / 60 & True actions \\
+    Source, turned grasp & 100 & 80 / 20 & True actions \\
+    Source, held out & 50 & -- & Evaluation only \\
+    Target A, D, E & 200 each & -- & Pseudo-labeled at inference \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+Training maps each transition's frame pair --- $o_t$ and $o_{t+1}$ of the three cameras,
+nine channels at $128 \times 128$ --- to the absolute target $a_t$ (six arm joints,
+gripper), standardized with the training statistics of the labeled demos (standard
+deviation floored at $10^{-3}$); the loss is Eq.~\ref{eq:idm}. AdamW (batch 64, learning
+rate $3 \times 10^{-4}$ with cosine decay, weight decay $10^{-4}$) trains 20 epochs, and
+the epoch with the lowest validation sMAE is kept (0.023 to 0.026 over the six runs).
+One IDM per seed is reused for every target (choosing per target would use target
+actions, R1); the policy of seed $k$ uses the labels of the IDM of seed $k$. The DANN
+attempt (c) keeps this recipe and changes only the batches and the kept epoch
+(Section~\ref{sec:dann-method}).
+
+\subsubsection{LAPA labeler (h): LAQ and action decoder}
+\label{sec:training-lapa}
+Table~\ref{tab:lapadata} fixes the two stages. The LAQ pretrains unsupervised on the
+images only (R1) of the 300 source demos, the 100 turned demos and the 200 videos of each
+target A, D and E --- even the source actions are never read --- with the same 8/2 block
+split (800 / 200 episodes) and frame pairs six steps apart (0.6~s at 10~Hz). The
+objective and recipe are the official ones: reconstruction of the second frame from the
+first and the quantized code, with the noise-substituted vector quantization and its
+codebook-replacement schedule; Adam (learning rate $10^{-4}$, no weight decay, gradient
+clipping at 0.5), batch 64, 20 epochs, keeping the epoch with the lowest validation
+reconstruction error. One LAQ serves the labelers of all three targets.
+
+The decoder $g(o_t, z_t)$ trains supervised on the only labeled data the labeler may use,
+the 300 source and 100 turned demos (320 / 80 episodes): each transition is labeled by
+its true absolute target and by the frozen LAQ's four-token code of the same adjacent
+pair. $g$ minimizes the mean squared error on the standardized targets (floor $10^{-2}$,
+ACT's normalization) with the IDM's recipe (AdamW, learning rate $3 \times 10^{-4}$
+cosine, weight decay $10^{-4}$, batch 64, 20 epochs), keeping the lowest validation sMAE
+(0.0385 on the held-out 50). Labeling runs offline, once per video: the frozen LAQ codes
+every adjacent pair, $g$ decodes each code with the current frame, and one $(T, 7)$ file
+of absolute targets per episode holds the labels in the IDM's format. One seed (0) runs
+the chain LAQ $\to$ $g$ $\to$ labels $\to$ ACT.
+
+\begin{table}[t]
+  \caption{Training stages of the LAPA labeler (h). Both stages run 20 epochs, batch 64;
+  losses and kept epochs in the text.}
+  \label{tab:lapadata}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l>{\raggedright\arraybackslash}p{6.3cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+    \toprule
+    Stage & Training data (train / val episodes) & Labels read & Kept epoch \\
+    \midrule
+    LAQ & 300 source, 100 turned, 200 A, D, E, images only (800 / 200) & None &
+      Lowest validation reconstruction error \\
+    $g$ & 300 source + 100 turned (320 / 80) & True actions & Lowest validation sMAE \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\subsubsection{ACT policy}
+\label{sec:training-act}
+The ACT variants share the repository's recipe and differ only in the episodes a run
+trains on (Table~\ref{tab:actdata}); every variant trains on the 300 source demos with
+their true actions, and (e) augments them (Section~\ref{sec:alternatives}). The policy
+predicts chunks of 20 absolute joint targets from the
+three $224 \times 224$ camera images, robot state zeroed (R3), minimizing Eq.~\ref{eq:act}
+with AdamW (learning rate $10^{-5}$, $10^{-5}$ for the backbone, weight decay $10^{-4}$),
+batch 8, for 2,000 epochs; one epoch samples one random step per training episode.
+Action and state statistics come from the concatenated steps of all episodes of the run
+(standard deviation clipped at $10^{-2}$), so they include the target's labels. Episodes
+split randomly 80/20 by episode (fixed seed) over all episodes of the run, so (a) and (d)
+split differently: (a) trains on 240 of its 300 demos, a run with 200 target episodes on
+about 400 of about 500. Each run keeps the lowest-validation-loss checkpoint and the
+last; the more successful on 100 source validation rollouts is tested, ties to the former
+(Section~\ref{sec:evaluation}).
+
+\begin{table}[t]
+  \caption{Training data of the ACT variants. Target labels are true actions only for
+  the oracle (d), pseudo-labels for (b) and (h); (h) trains on exactly the episodes (b)
+  kept, per seed (2~rad label filter, Section~\ref{sec:solution}). The 100 turned demos
+  never train a policy; every variant has three training seeds except (h), seed 0 only.}
+  \label{tab:actdata}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.6cm}@{}}
+    \toprule
+    Condition & Target episodes (labels) & Kept per seed & Policy trained for \\
+    \midrule
+    (a) Baseline & None & -- & All objects \\
+    (d) Oracle & 200 (true actions) & 200 & One per target A--E \\
+    (b) IDM labeler & 200 videos (IDM pseudo-labels, seed $k$) & A 195--196, D 197--200, E 177--179 & One per target A, D, E \\
+    (h) LAPA labeler & (b)'s kept videos (LAPA pseudo-labels) & As (b), per seed & One per target A, D, E \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+At test time, each policy has therefore seen the 300 source demos plus, for (d), the
+target's 200 episodes with their true actions, or, for (b) and (h), the kept
+pseudo-labeled videos. Only the oracle trains with target actions; the stored actions of
+the target videos are otherwise withheld for the label-error diagnostics and the
+evaluation (R1), as are the held-out 50, which no policy ever sees. The exporter never
+reads the stored actions or states of a pseudo-labeled episode (R1, R3).
+
 \subsection{Evaluation}
 \label{sec:evaluation}
 % C7: splits, metrics, and evaluation protocol.
@@ -513,7 +649,7 @@ The protocol was fixed in the repository's configuration before any result.
 \paragraph{Splits.}
 Source demonstrations are split by episode, 80\% for training and 20\% for validation
 (ACT's random split); 50 held-out source demonstrations (seeds 50,000+) serve only the
-IDM's test error. Closed-loop validation and test rollouts use disjoint seed ranges shared
+labelers' test error. Closed-loop validation and test rollouts use disjoint seed ranges shared
 by all methods and objects (900,000+ and 1,000,000+).
 
 \paragraph{Checkpoint selection.}
@@ -557,7 +693,9 @@ are not augmented. \todo{Confirm the augmentation settings (team review pending)
 Optional method (f) moves the alignment from the IDM to the policy's encoder
 \citep{kato2026udail}. Method (g) gives the IDM the target's motions instead of aligning
 its features: its training data grow with the policy's own rollouts on the target.
-\todo{Zheng: one sentence on (h) (Section~\ref{sec:lapa-method}).}
+Method (h) replaces the labeler: the scaled-down LAQ of \citet{ye2025lapa} learns latent
+actions from the videos and a decoder trained on the labeled source demonstrations maps
+them to the same labels the IDM produces (Section~\ref{sec:lapa-method}).
 \todo{Gonzalo: (f) was never run; say so or drop its row in Table~\ref{tab:methods}.}
 
 \begin{table}[t]
