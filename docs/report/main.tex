@@ -79,7 +79,6 @@
   captions, headings or these notes), 5 tables and 4 figures; the limit is about 8,000.
   LAPA (h), method and results: about 350 words (Zheng). Per-seed tables and detail go
   to the appendix.
-  \item Zheng: check the LAPA sentence of the abstract against your results.
 \end{itemize}}
 
 \section{Introduction}
@@ -454,23 +453,29 @@ a departure from the proposal, agreed by the team before the runs: the IDM still
 images only, and the stored actions of the D videos are never read.
 
 \paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
-LAPA \citep{ye2025lapa} learns latent actions from action-free video: a C-ViViT encoder
-with a noise-substituted vector quantizer turns each frame pair into a discrete latent
-action, a decoder reconstructs the second frame from the first and the code, and a large
+LAPA \citep{ye2025lapa} learns latent actions from action-free video: a C-ViViT encoder equipped with a 
+noise-substituted vector quantizer first maps each pair of frames to a discrete latent action, then a decoder 
+reconstructs the second frame from the first and the latent code. Finally, a large
 vision-language policy is then fine-tuned to map codes to robot actions. We run its first
-stage as a labeler, faithfully: the official latent action quantization (LAQ) code is
-vendored unedited (commit \texttt{46aca51}) and scaled down for cost (128~px, dim 512,
-$4 + 4$ transformer layers, 8 heads: 44.8M parameters against the official 356.4M), with
-the three cameras stacked as nine channels. The LAQ trains on the images only (R1) of the
-300 source demos, the 100 turned demos and the 200 videos of each target, on frame pairs
-six steps apart (0.6~s at 10~Hz); labels use adjacent pairs, the paper's own procedure,
-each pair getting a four-token code from an eight-entry codebook ($8^4 = 4096$ latent
-actions). Because the original's later stages fine-tune a policy and cannot label an
-observed transition, we train a decoder $g(o_t, z_t)$ --- a ResNet-18 shared by the three
-cameras plus an MLP on the quantized embedding --- on the 300 source and 100 turned demos
-only; it predicts the same absolute targets as the IDM. The frozen LAQ and $g$ label each
-target video in the IDM's format, and ACT trains on the same kept episodes as (b). One
-seed. The two training stages are specified in Section~\ref{sec:training-lapa}.
+stage as a labeler, faithfully: the official LAQ code is vendored unedited and scaled down for cost (128~px, dim 512, $4 + 4$ transformer layers,
+8 heads: 44.8M parameters against the official 356.4M), with three cameras stacked as nine input channels (three rgb channels for each of 
+the three camera views) to account for the original single view. The LAQ trains on the images only (R1) of the 300 source demos, the 100 turned
+demos and the 200 videos of each target, on frame pairs six steps apart (0.6~s at 10~Hz).
+
+
+Because the original model's later stages fine-tune a policy and cannot label an observed transition, we train a decoder
+$g(o_t, z_t)$, an ImageNet-pretrained ResNet-18 with an MLP with one 512-unit hidden layer and ReLU as the prediction head, on 
+the 300 source and 100 turned demos only. This smaller model predicts the same absolute targets as the IDM. For each episode of 
+target demonstration, the frozen LAQ first assigns a 4-dimensional latent-action code to every adjacent frame pair. The frozen $g$ 
+then decodes each frame latent action pair into an action label. The current frame and the inferred action label are paired and 
+used as training data by ACT.
+
+In method (b), the labeler is fully supervised, so only the 400 labeled demonstrations (the 300 source demos and the 
+100 turned-grasp demos) can train it. The LAQ of LAPA removes exactly this constraint, as it pretrains unsupervised 
+with a label-free reconstruction objective, so it consumes all 1,000 demonstrations (the same 400 labeled demos plus 
+the 200 unlabeled videos of each target A, D and E). ACT training then follows the procedure and dataset composition of 
+(b) unchanged. ACT trains on the 300 source demonstrations with their true actions and the 200 target demonstrations (the 
+same kept episodes as (b)) with action labels inferred by the frozen LAQ and g.
 
 \paragraph{Policy.}
 The policy is the original ACT \citep{zhao2023act}, run from the authors' code through a
@@ -723,10 +728,12 @@ them to the same labels the IDM produces (Section~\ref{sec:lapa-method}).
 \label{sec:results}
 % C9: quantitative results and how the design meets the C4 constraints.
 % C10: quantitative comparison against alternatives on C4.
-Every method has three training seeds, except the LAPA labeler (h) and the DANN attempt (c),
-with seed 0, and the second round of iterative BCO (g), with seeds 0 and 1.
-Figure~\ref{fig:results} gives the overview, Section~\ref{sec:compare} the final comparison,
-and the appendix every seed.
+Every method has three training seeds, except the LAPA labeler (h) (computation limitations) and the DANN attempt (c), 
+with seed 0, and the second round of iterative BCO (g), with seeds 0 and 1. Figure~\ref{fig:results} gives the overview,
+Section~\ref{sec:compare} the final comparison and the appendix every seed. Evaluation is omitted on target objects B and C
+ for methods (b), (g), (h) and (c), as performance on these objects is already good enough without target videos: the baseline 
+ reaches 82.3\% on B and (e) scores 90.7\% on B and 68.0\% on C, beating the oracle (88.3\% and 46.0\%) on both. Investigating them 
+ further would not arrive at insightful conclusions, we therefore did not spend the limited compute time available on Modal on these objects.
 
 \begin{figure}[t]
   \centering
@@ -925,11 +932,35 @@ holds, and the policies take 26 to 27~ms per call (R6). With two seeds and 100 r
 each, the drop from $\pi_1$ to $\pi_2$ is within the noise: a second round brought no
 measurable gain.
 
+
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
-\todo{Zheng: results of (h), seed 0: test success on A, D, E and the source with Wilson
-intervals, against (b) seed 0 as fixed in \texttt{lapa.md}; selected checkpoints; parameter
-counts; R4--R6, including the latency.}
+Table~\ref{tab:lapa} (appendix) reports the test results of the ACT policy trained on the
+source demonstrations plus the videos of A, D and E labeled by the LAPA labeler (Section~\ref{sec:lapa-method})
+ next to the seed-0 runs and the three-seed summary of (b) . For the LAPA method, we report seed 0 only.
+Both labelers train ACT on the same kept episodes, matched to (b)'s filter
+(A 195, D 197, E 179), so the labeler is the only difference. On A, method (h) reaches 89\% [81,
+94], 26 points above (b)'s seed 0 (63\%) and 6 points above (b)'s three-seed mean
+(83.0\%). On E, it reaches 93\% [86, 97], inside (b)'s seed spread (93 to 98\%) and 5 points below (b)'s 
+three-seed mean (98\%). On D, it reaches 62\% [52, 71], below every seed of (b) (75 to 96\%). On the source, the A and D runs
+keep 92\% [85, 96] and 95\% [89, 98], above the baseline's 90.7\%, and the E run keeps 80\%
+[71, 87]. Checkpoint selection shows the usual volatility: on D the \emph{best} epoch (1345)
+reached 92\% source validation success where the \emph{last} (1999) reached 50\%, and the
+choice decides the test result.
+
+\paragraph{R4, R5, R6.}
+Against the constraints, the fraction of the oracle's gain
+recovered on A, D, E is respectively $G_T$ 1.04 [0.90, 1.26], 0.67 [0.56, 0.78] and 1.04 [0.95, 1.15]. 
+R4 is met on all targets, as each whole interval is above 0.5. R5 is met on D, where the source drop is $-4.3$
+[$-17.3$, 6.3] points; on A the interval of its 1.3-point source gain reaches the 10-point
+limit ($-1.3$ [$-14.7$, 10.0]) and on E the 10.7-point drop crosses it ([$-3.7$, 23.3]), so
+R5 is not established on A and E (these intervals cover the seed 0's 100 rollouts
+only). E is also the only target where (b) fails R5, but (h)'s E run keeps the source 9
+points above (b)'s three-seed mean (80\% against 71.0\%). R6 holds: the policy is the same
+ACT, 26 to 38~ms per call (95th percentile, T4), well inside 100~ms. The labeler is the
+expensive part: the LAQ (44.8M parameters) plus the decoder g (12.0M) train in 2.6~h per
+seed on an A10G, against 0.16~h for the 12.0M IDM, and the ACT stage takes about 3~h per
+target.
 
 \subsection{Comparison with the baselines and benchmarks}
 \label{sec:compare}
@@ -1233,6 +1264,32 @@ rollouts of its seeds.
     E & Source & 43\% & 88\% & 82\% & 71.0\% & 24.4 & [65.6, 75.8] \\
     E, no filter & E & 95\% & 97\% & 94\% & \textbf{95.3\%} & 1.5 & [92.3, 97.2] \\
     E, no filter & Source & 75\% & 98\% & 85\% & 86.0\% & 11.5 & [81.6, 89.5] \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{LAPA labeler (h), seed 0: test success over 100 rollouts with the 95\% Wilson
+  interval, against the IDM labeler (b), seed 0 and three seeds
+  (Table~\ref{tab:idmpolicy}). Both labelers train ACT on the same kept episodes. Selection
+  on 100 source validation rollouts: A last, epoch 1999 (98\% against 69\% for best); D
+  best, epoch 1345 (92\% against 50\% for last); E last, epoch 1999 (83\% against 78\% for
+  best).}
+  \label{tab:lapa}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcccc@{}}
+    \toprule
+    Tested on & (h), seed 0 & (b), seed 0 & (b), mean $\pm$ std & (b), seeds \\
+    \midrule
+    A & 89\% [81, 94] & 63\% & $83.0 \pm 17.8\%$ & 63 / 89 / 97 \\
+    Source (A config) & 92\% [85, 96] & 88\% & $92.7 \pm 4.2\%$ & 88 / 96 / 94 \\
+    \midrule
+    D & 62\% [52, 71] & 75\% & $83.7 \pm 11.0\%$ & 75 / 80 / 96 \\
+    Source (D config) & 95\% [89, 98] & 96\% & $93.3 \pm 3.1\%$ & 96 / 94 / 90 \\
+    \midrule
+    E & 93\% [86, 97] & 98\% & $95.0 \pm 2.6\%$ & 98 / 94 / 93 \\
+    Source (E config) & 80\% [71, 87] & 43\% & $71.0 \pm 24.4\%$ & 43 / 88 / 82 \\
     \bottomrule
   \end{tabular*}
 \end{table}
