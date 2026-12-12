@@ -349,7 +349,10 @@ videos. Only ACT runs at deployment (Figure~\ref{fig:pipeline}).
 \paragraph{Inverse dynamics model.}
 Unlike a policy, the IDM observes the consequence of the action it estimates
 \citep{morin2026idmssil}. It learns from the 300 original and 100 turned source
-demonstrations, denoted together by $\mathcal D_{S+}$. For each camera we stack
+demonstrations, denoted together by $\mathcal D_{S+}$. Only the IDM sees the 100
+turned ones: every policy trains on the same 300, so the methods differ only in
+the target data they add (R2), and a control that gives all 400 to ACT
+(Section~\ref{sec:targetE}) measures what the turned grasps do for the policy itself. For each camera we stack
 two successive $128\times128$ RGB frames and their difference. A shared ImageNet
 ResNet-18 takes these nine channels. Its first layer starts with half the
 pretrained weights on each frame and zero weights on the difference. An MLP
@@ -511,7 +514,7 @@ $[0.7,1.3]$, hue shifts up to half a colour cycle in either direction and
 translations up to four pixels per axis. One draw applies to all cameras in
 a training sample. Validation and test images remain unchanged.
 We did not run the proposed policy-encoder alignment (f)
-\citep{kato2026udail}. It contributes no results to the comparison.
+\citep{kato2026udail}: the compute budget went to the benchmarks (g) and (h).
 
 \begin{table}[t]
   \caption{Training inputs. All rows use the same ACT architecture and 300 source
@@ -633,8 +636,10 @@ The predicted trajectory can then jump by several radians between steps
 (Figure~\ref{fig:labels}).
 
 The filter rejected 4--5 episodes on A, 0--3 on D and 21--23 on E per seed.
-For diagnosis, we flagged any episode with a wrist error above 3~rad relative
-to the true command. On E the filter missed one or two flagged episodes and
+For diagnosis only, we flagged any episode with a wrist error above 3~rad relative
+to the true command. The filter never reads true targets; its 2~rad threshold
+comes from the steps of the source demonstrations, while true targets revealed
+the full-turn errors it removes. On E the filter missed one or two flagged episodes and
 rejected at most two unflagged ones. Mean wrist error per episode fell from
 0.21 to 0.033~rad among retained videos. This episode average gives every
 video equal weight, whereas Table~\ref{tab:idm} weights individual transitions.
@@ -658,8 +663,14 @@ After transfer to A and D, source success averaged 92.7\% and 93.3\%, respective
 After transfer to E it fell from 90.7\% to 71.0\%. All three seeds lost source
 success relative to the matching baseline, by 34, 12 and 13 points. Seed 0 was
 already weak on source validation (34\% and 36\% for the two checkpoints).
-Without filtering, mean source success was 86.0\% and E success was 95.3\%
-(Table~\ref{tab:idmpolicy}). The filter reduced error on retained episodes, but the three
+The filter removes a wrist configuration, not a region of the table: with the
+labels of IDM seed 0, the 21 dropped episodes start across the same area as the
+kept ones, but in 15 of them the true wrist target goes below $-4.5$~rad, against
+5 of the 179 kept. Without filtering, mean source success was 86.0\% and E
+success was 95.3\% (Table~\ref{tab:idmpolicy}). The unfiltered run kept more
+source success in every seed (by 32, 10 and 3 points), but the filter also
+changes ACT's training pool and hence its split, so three seeds cannot separate
+the two. The filter reduced error on retained episodes, but the three
 seeds provide little evidence of a benefit for task success on E. The size
 of its effect on retention remains uncertain.
 
@@ -824,7 +835,9 @@ between augmentation and the oracle. On E, the extra cube demonstrations
 taught the IDM to recognize the turned grasp, while the videos showed ACT
 when to use it. A policy trained directly on those same source demonstrations
 rarely turned successfully on E. This result supports transfer of a known
-motion to a new object. We did not demonstrate acquisition of an unseen motion.
+motion to a new object. We did not demonstrate acquisition of an unseen motion:
+without the turned demonstrations the IDM's wrist labels on E were off by
+0.79~rad, and we trained no policy on them.
 
 \paragraph{What did the design cost?}
 The offline labeler lets us deploy the same image-only ACT policy within the
@@ -1437,20 +1450,6 @@ Executing each chunk open loop, as the proposal planned, dropped success from 98
 \section*{Team review notes}\label{sec:notes}
 \small
 \textit{Working copy. Resolve these items with the named contributors before submission.}
-
-\paragraph{Gonzalo Mill\'an Garc\'ia \quad IDM and transfer}
-\begin{itemize}
-  \item \todo{Section~\ref{sec:solution}. Confirm the 400-episode labeler pool and the
-  300-episode policy pool. Explain why the extra grasps were kept out of ACT.}
-  \item \todo{Section~\ref{sec:idm}. Check the 2~rad step filter against the
-  3~rad diagnostic. Only the latter uses true wrist targets.}
-  \item \todo{Section~\ref{sec:idmpolicy}. Discuss which poses filtering removes
-  and whether the no-filter result changes the interpretation of retention.}
-  \item \todo{Section~\ref{sec:discussion}. Distinguish recognition of a known
-  motion from discovery of a new motion. Check the F validation comparison.}
-  \item \todo{Section~\ref{sec:alternatives}. Confirm why the proposed policy
-  encoder alignment (f) was left untested.}
-\end{itemize}
 
 \paragraph{Myriam Dardour \quad Adaptation and iterative BCO}
 \begin{itemize}
