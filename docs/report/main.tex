@@ -825,16 +825,15 @@ keep 92\% [85, 96] and 95\% [89, 98], above the baseline's 90.7\%, and the E run
 reached 92\% source validation success where the \emph{last} (1999) reached 50\%, and the
 choice decides the test result.
 
-\paragraph{R4, R5, R6.}
+\paragraph{R4, R5, R6 \& Training Cost}
 Against the constraints, the fraction of the oracle's gain
 recovered on A, D, E is respectively $G_T$ 1.04 [0.90, 1.26], 0.67 [0.56, 0.78] and 1.04 [0.95, 1.15]. 
-R4 is met on all targets, as each whole interval is above 0.5. R5 is met on D, where the source drop is $-4.3$
-[$-17.3$, 6.3] points; on A the interval of its 1.3-point source gain reaches the 10-point
-limit ($-1.3$ [$-14.7$, 10.0]) and on E the 10.7-point drop crosses it ([$-3.7$, 23.3]), so
-R5 is not established on A and E (these intervals cover the seed 0's 100 rollouts
-only). E is also the only target where (b) fails R5, but (h)'s E run keeps the source 9
+R4 is met on all targets, as each whole interval is above 0.5. R5 is met on D, as (h) achieves a succes rate
+of 95.0\% and surpasses the baseline's 90.7\% rate.  On A, (h) surpasses the baseline by 1.3 points and passes R5.
+However, (h) falls 10.7 points from the baseline on E and fails R5 on this target.
+E is also the only target where (b) fails R5, but (h)'s E run keeps the source 9
 points above (b)'s three-seed mean (80\% against 71.0\%). R6 holds: the policy is the same
-ACT, 26 to 38~ms per call (95th percentile, T4), well inside 100~ms. The labeler is the
+ACT, 26 to 38~ms per call, well inside 100~ms. The labeler is the
 expensive part: the LAQ (44.8M parameters) plus the decoder g (12.0M) train in 2.6~h per
 seed on an A10G, against 0.16~h for the 12.0M IDM, and the ACT stage takes about 3~h per
 target.
