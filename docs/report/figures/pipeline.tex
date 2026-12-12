@@ -4,7 +4,7 @@
 \definecolor{tgtC}{RGB}{110,60,160}
 \definecolor{idmC}{RGB}{213,94,0}
 \definecolor{actC}{RGB}{0,114,178}
-\definecolor{attC}{RGB}{140,140,140}
+\definecolor{attC}{RGB}{100,100,100}
 \begin{tikzpicture}[
     font=\footnotesize, >={Stealth[length=2.2mm]},
     box/.style={draw, rounded corners=2pt, line width=0.9pt, align=center,
@@ -15,7 +15,7 @@
     ttl/.style={font=\footnotesize\bfseries, anchor=west},
     arr/.style={->, line width=0.9pt}]
   % ---------------------------------------------------------------- (a) pipeline
-  \node[ttl] at (0, 0.95) {(a) Our method (b): label the target videos with an IDM, then train ACT};
+  \node[ttl] at (0, 0.95) {I. Training the policy with IDM labels};
   \node[box, color=srcC, fill=srcC!8, text=black] (src) at (1.75, 0)
     {\textbf{Source demonstrations}\\300 (+100 turned)\\images + actions};
   \node[box, color=idmC, fill=idmC!8, text=black] (idm) at (6.95, 0)
@@ -27,16 +27,15 @@
   \node[box, color=actC, fill=actC!8, text=black] (act) at (1.75, -2.05)
     {\textbf{ACT policy}\\images $\mapsto$ 20 actions};
   \node[box, color=attC, text=attC, dashed] (dann) at (12.15, -2.05)
-    {\textbf{Attempt (c): DANN}\\discriminator:\\source or target frames?};
-  \draw[arr, srcC] (src) -- node[above, lab, text=black] {(1) train} (idm);
+    {\textbf{DANN extension (c)}\\gradient reversal\\source or target?};
+  \draw[arr, srcC] (src) -- node[above, lab, text=black] {(1) 400 demos} (idm);
   \draw[arr, tgtC] (tgt) -- node[above, lab, text=black] {frame pairs} (idm);
-  \draw[arr, idmC] (idm) -- node[right, lab, text=black] {(2) label} (lbl);
+  \draw[arr, idmC] (idm) -- node[right, lab, text=black] {(2) label and filter} (lbl);
   \draw[arr, tgtC] (lbl) -- node[above, lab, text=black] {(3) train} (act);
-  \draw[arr, srcC] (src) -- node[right, lab, text=black] {(3) train} (act);
-  \draw[<->, line width=0.8pt, attC, dashed] (idm.south east) -- node[midway, below left=0pt, lab]
-    {reversed\\gradient} (dann.north west);
+  \draw[arr, srcC] (src) -- node[right, lab, text=black] {(3) 300 only} (act);
+  \draw[<->, line width=0.8pt, attC, dashed] (idm.south east) -- (dann.north west);
   % ---------------------------------------------------------------- (b) IDM
-  \node[ttl] at (0, -3.35) {(b) IDM, one per training seed, shared by every target};
+  \node[ttl] at (0, -3.35) {II. Inverse dynamics model shared across targets within each seed};
   \foreach \img/\txt [count=\i] in {idm_ot/{$o_t$}, idm_ot1/{$o_{t+1}$}, idm_diff/{$o_{t+1}-o_t$}} {
     \node[inner sep=0, draw=black!30] (i\i) at ({0.6 + 1.2*(\i-1)}, -4.4)
       {\includegraphics[width=1.05cm]{figures/arch/\img.png}};
@@ -56,7 +55,7 @@
   \draw[arr] (cat) -- (mlp);
   \draw[arr] (mlp) -- node[above, lab] {MSE} (out);
   % ---------------------------------------------------------------- (c) ACT
-  \node[ttl] at (0, -5.75) {(c) Policy: the original ACT, unchanged, images only};
+  \node[ttl] at (0, -5.75) {III. ACT policy};
   \foreach \img/\txt [count=\i] in {cam_front/front, cam_side/side, cam_wrist/wrist} {
     \node[inner sep=0, draw=black!30] (c\i) at ({0.6 + 1.2*(\i-1)}, -6.8)
       {\includegraphics[width=1.05cm]{figures/arch/\img.png}};
@@ -64,13 +63,13 @@
   }
   \node[lab, below=1pt of c2] {robot state set to zero (R3)};
   \node[blk, color=actC, text=black, minimum width=2.3cm] (bb) at (5.2, -6.8)
-    {ResNet-18\\per camera};
+    {ResNet-18\\shared};
   \node[blk, color=actC, text=black, minimum width=4.2cm] (tr) at (8.85, -6.8)
     {Transformer encoder (4) -- decoder (7)\\CVAE, latent $z = 0$ at test};
   \node[blk, color=actC, fill=actC!8, text=black, minimum width=2.0cm] (chunk) at (12.75, -6.8)
-    {$\hat{a}_{t:t+20}$\\joint targets, 2~s};
+    {$\widehat A_t$\\joint targets, 2~s};
   \draw[arr] (c3.east) ++(0.08, 0) -- (bb);
   \draw[arr] (bb) -- (tr);
-  \draw[arr] (tr) -- node[above, lab] {$L_1$} (chunk);
+  \draw[arr] (tr) -- (chunk);
   \node[lab, anchor=north east] at ([yshift=-1pt]chunk.south east) {temporal ensembling, 10~Hz};
 \end{tikzpicture}
