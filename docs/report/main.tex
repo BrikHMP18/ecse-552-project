@@ -609,7 +609,7 @@ Exposure to the motion alone was insufficient to elicit it on the new block.
 \subsection{Inverse dynamics model}
 \label{sec:idm}
 With consecutive frames 0.1~s apart, the IDM achieved a source validation
-sMAE of 0.023 in each seed. On the 50 held-out cube demonstrations, mean
+sMAE of 0.023 in each seed (Figure~\ref{fig:idmval}, appendix). On the 50 held-out cube demonstrations, mean
 absolute error (MAE) was 0.029~rad for the last wrist joint and 0.013 for
 gripper opening (Table~\ref{tab:idm}). Adding turned grasps reduced wrist
 MAE on E from 0.785 to 0.274~rad. On A and D the corresponding errors
@@ -913,7 +913,11 @@ Brik Meza & Data, evaluation and integration &
   IDM reproduction (three seeds), label filter and policies (b); DANN (c) seed-0 runs,
   policies and label diagnosis; structure of the report and slides, introduction and
   discussion \\
-Gonzalo Mill\'an Garc\'ia & \multicolumn{2}{l}{Pending author confirmation (see page~\pageref{sec:notes}).} \\
+Gonzalo Mill\'an Garc\'ia & Inverse dynamics model &
+  IDM (b): model, training, evaluation and label-export code and tests; first IDMs with
+  and without the turned source demonstrations and their label-error analysis;
+  pseudo-labeled LeRobot copies for the visualizer; write-up of the data, the IDM and
+  (b) \\
 Myriam Dardour & Adversarial adaptation and iterative BCO &
   DANN (c): protocol, discriminator and adversarial training code, $\lambda = 0$ control;
   write-up of (c) as a negative result. Iterative BCO (g): protocol, rollout and
@@ -1186,6 +1190,15 @@ across the reported seeds.
 
 \begin{figure}[H]
   \centering
+  \includegraphics[width=0.6\linewidth]{figures/idm_val.png}
+  \caption{Training of the IDM that labels every target (300 source and 100 turned
+  demonstrations): standardized mean absolute error (sMAE) on the source validation
+  transitions per epoch, three seeds.}
+  \label{fig:idmval}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
   \includegraphics[width=\linewidth]{figures/labels.png}
   \caption{Left: IDM labels of the last wrist joint against the true targets in the first
   episode of E that the label filter drops (IDM seed 0). Right: largest step of an arm
@@ -1437,8 +1450,6 @@ Executing each chunk open loop, as the proposal planned, dropped success from 98
   motion from discovery of a new motion. Check the F validation comparison.}
   \item \todo{Section~\ref{sec:alternatives}. Confirm why the proposed policy
   encoder alignment (f) was left untested.}
-  \item \todo{Contributions. Confirm your role and list the IDM components, analyses
-  and report sections you personally completed.}
 \end{itemize}
 
 \paragraph{Myriam Dardour \quad Adaptation and iterative BCO}
