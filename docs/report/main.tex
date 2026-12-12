@@ -56,24 +56,24 @@
 \raggedbottom
 
 \begin{abstract}
-  Can a robot learn to manipulate a new object when its demonstrations show
-  images but omit motor commands? We study this question in OCBench, where a
-  simulated UR5e arm must pick up an object and place it in a goal region.
-  We train an inverse dynamics model (IDM) on 300 demonstrations of a red cube
-  and 100 more in which the gripper turns $90^\circ$ to grasp the same cube.
-  The IDM infers motor commands from consecutive frames of each target video.
-  We then train an image-only Action Chunking with Transformers (ACT) policy
-  on the original 300 demonstrations and the videos labeled by the IDM.
-  Across three training seeds, the value of the videos depends on what changes.
-  When only the cube's colour changes, source-only colour augmentation achieves
-  98.7\% success. On a blue block with a wider grasp, our method raises success
-  from 66.7\% with augmentation to 83.7\%. The largest gain comes on a block that
-  requires the wrist turn. Our policy achieves 95.0\% success, compared
-  with 2.3\% for a source-only policy trained on all 400 demonstrations and
-  89.0\% for an oracle trained with true target actions. Source success drops
-  from 90.7\% to 71.0\% in this case. The videos help the policy learn when to
-  use a grasp the IDM has already seen, but retaining the original skill remains
-  a challenge.
+  Changing a cube's colour leaves the grasp unchanged. Rotating a
+  rectangular block can put its long side across the gripper, forcing
+  the robot to turn its wrist. We study whether a robot can learn when
+  to make this turn from videos without motor commands. In a simulated
+  pick-and-place task in OCBench, we train an inverse dynamics model
+  (IDM) on demonstrations of a red cube with and without the wrist
+  turn. The IDM estimates the command between consecutive frames of
+  each new object's videos. We then train an image-only Action Chunking
+  with Transformers (ACT) policy on the labeled videos and the cube
+  demonstrations without the turn. When only the colour
+  changes, augmenting the source images is enough. The videos help on
+  a wider block and make the largest difference when the wrist must turn.
+  On that block, our policy succeeds in 95\% of trials across three
+  training seeds, compared with 2.3\% for ACT trained directly on both
+  sets of cube demonstrations. The videos show the policy when to use
+  a grasp the IDM has already seen. Success on the original cube falls
+  by about 20 percentage points relative to ACT trained on the standard
+  cube demonstrations alone.
 \end{abstract}
 
 \section{Introduction}
@@ -83,89 +83,98 @@
 % C4: constraints important to the application and problem.
 
 \paragraph{Application and motivation.}
-A warehouse robot that can pick up a red cube may fail on a blue one of the same size.
-In our experiments, changing only the colour reduces success from 90.7\% to 0.3\%.
-A change in shape can pose a different problem: the gripper may have to approach
-the object at a new angle. Can videos of successful grasps teach a robot which
-action to take when the object changes?
+A warehouse robot may encounter a familiar item in new packaging or
+lying on a different side. In either case, an operator could demonstrate
+how to pick it up. What can the robot learn from a recording of the
+demonstration if the operator's commands are missing?
 
 Visuomotor policies such as ACT \citep{zhao2023act} and Diffusion Policy
 \citep{chi2023diffusionpolicy} learn from images paired with motor commands.
-Collecting such pairs at scale is expensive. For DROID, 50 people spent a year
-collecting teleoperated demonstrations \citep{khazatsky2024droid}. Video recordings
-and generated videos \citep{jang2025dreamgen} can show what a successful action
-looks like without recording the commands that produced it.
+Collecting these pairs by teleoperation is costly. For the DROID
+dataset, 50 people collected teleoperated demonstrations over a year
+\citep{khazatsky2024droid}. Existing recordings and generated videos
+\citep{jang2025dreamgen} can show how to complete a task even when the
+commands are unavailable.
 
-We isolate this missing-action problem in OCBench \citep{ocbench2026}, built on
-MuJoCo \citep{todorov2012mujoco}. A UR5e arm with a Robotiq gripper must place a
-block inside a goal square using three RGB views (Figure~\ref{fig:scene}).
-We withhold the commands from rendered demonstrations of each new object.
-This lets us measure the quality of inferred actions against a known reference.
+We study this problem in OCBench \citep{ocbench2026}, built on MuJoCo
+\citep{todorov2012mujoco}. A simulated UR5e arm with a Robotiq gripper must
+pick up a block and place it inside a goal square using three RGB views
+(Figure~\ref{fig:scene}). We record the same robot performing the task on
+each new object. Withholding its commands lets us train from video and
+later check the inferred actions against the commands that produced it.
 
 \paragraph{Related work.}
 Behavioral cloning from observation (BCO) \citep{torabi2018bco} trains an
-inverse dynamics model (IDM) to infer actions from observed transitions, then
-trains a policy to imitate those actions. Iterative BCO refines the IDM with
-the policy's own experience. VPT \citep{baker2022vpt} applied inverse dynamics
-to internet video, and DreamGen \citep{jang2025dreamgen} used generated video.
-\citet{kim2023givinghand} transferred an IDM trained on robot play to human
-eye-in-hand videos. Our study asks how the label efficiency discussed by
-\citet{morin2026idmssil} changes when the demonstrated object differs from
-the one used to train the IDM.
+inverse dynamics model (IDM) to infer actions from observed transitions.
+A policy then learns to imitate the inferred actions. Iterative BCO uses
+the policy's own experience to refine the IDM. VPT \citep{baker2022vpt}
+applied inverse dynamics to internet videos and DreamGen
+\citep{jang2025dreamgen} to generated videos. \citet{kim2023givinghand}
+trained an IDM on robot play and applied it to human eye-in-hand videos.
+An IDM can learn from relatively few labeled transitions
+\citep{morin2026idmssil}. Here we ask whether those labels still suffice
+when the robot must grasp a different object.
 
-Other approaches learn latent actions or motion representations directly
-from video \citep{ye2025lapa,collins2025amplify,nikulin2025laom}. We compare
-the IDM with a latent action quantizer on the same target episodes.
-For a pure appearance shift, image augmentation \citep{laskin2020rad} offers
-a simpler alternative that requires no target data.
+If only appearance changes, image augmentation \citep{laskin2020rad}
+may suffice. When the motion changes, an alternative is to learn a
+representation of motion from video
+\citep{ye2025lapa,collins2025amplify,nikulin2025laom}. We compare the
+IDM with a latent action quantizer on the same target episodes.
 
-A new object also shifts the IDM's inputs. Domain-adversarial methods \citep{ganin2016dann,tzeng2017adda,long2018cdan}
-seek features that generalize across domains. Prior work studies alignment in
-visuomotor policies \citep{cheng2025gda,kato2026udail}. For an IDM, alignment
-may suppress useful information when action distributions differ
-\citep{zhao2019invariant,nejjar2023daregram}. We test this as a secondary extension.
+A second question is whether the IDM benefits from seeing the new object
+during training. Domain-adversarial methods seek features that generalize
+across domains \citep{ganin2016dann,tzeng2017adda,long2018cdan}. Prior work
+has studied feature alignment for visuomotor policies
+\citep{cheng2025gda,kato2026udail}. If the object determines which grasp
+to use, removing information about its identity could also obscure the
+action \citep{zhao2019invariant,nejjar2023daregram}. We explore adversarial
+alignment as an extension of the IDM.
 
 \paragraph{Problem and contribution.}
-We seek one image-only policy per target that can handle both the new object and
-the original cube. We hold the ACT architecture fixed and vary its supervision.
-Our method (b) uses an IDM trained on 300 standard and 100 turned grasps of the
-source cube. ACT receives the 300 standard demonstrations and the target videos
-labeled by the IDM (Figure~\ref{fig:pipeline}). \review{Our contribution is a controlled
-comparison of when these videos add value beyond source augmentation.}
+For each target object, we seek one image-only policy that can handle both
+the target and the original source cube. We keep the ACT architecture fixed
+and vary the supervision. In our method (b), the IDM learns from 300 standard
+grasps of the cube and 100 more with the wrist turned. ACT receives the 300
+standard demonstrations and the target videos labeled by the IDM
+(Figure~\ref{fig:pipeline}). A separate control trains ACT directly on all
+400 cube demonstrations to test whether the extra source data alone
+explain the gain.
+\review{We use these controls to isolate when target videos improve
+manipulation beyond colour augmentation alone.}
   {Team}{Keep IDM labeling and ACT central. Recheck the word count after edits and clear each note once resolved.}
-A separate control gives ACT all 400 labeled source demonstrations to test whether
-the extra source data alone explain the result.
 
-We compare with source-only ACT (a), augmentation (e) and an oracle trained with
-true target actions (d). Iterative BCO (g) adds target interaction, while our
-scaled-down Latent Action Pretraining (LAPA) benchmark (h) changes how the videos are labeled. We also
-evaluate adversarial adaptation of the IDM (c).
+Source-only ACT (a) and colour augmentation (e) establish what the robot
+can learn without seeing the target. An oracle (d) receives the true target
+actions. Iterative BCO (g) lets the robot practise on the target, while
+our scaled-down Latent Action Pretraining (LAPA) benchmark (h) changes how
+the videos are labeled. We also evaluate adversarial adaptation of the IDM (c).
 
 \paragraph{Scope.}
-We use a red cube with 6~cm sides as the source (Figure~\ref{fig:scene}).
-A changes only its colour. B and C are red blocks of different widths.
-D has C's shape and A's colour. E is B rotated by $90^\circ$ so that the
-same gripper must turn to grasp it. The robot, lighting, cameras and task
-stay fixed. This design separates a change in appearance from a change in
-the actions needed to complete the task. We study simulated robot videos
-and leave human demonstrations and physical deployment to future work.
+The source is a red cube with 6~cm sides (Figure~\ref{fig:scene}). Target A
+changes only its colour. B and C are red blocks of different widths. D
+combines C's shape with A's colour. E is the same block as B rotated
+by $90^\circ$. The gripper cannot span the long side of E, so the robot
+must turn its wrist. We keep the robot, cameras, lighting and task fixed.
+Our experiments cover simulated robot videos. Transfer from human videos
+and deployment on a physical robot remain open questions.
 
 \subsection{Constraints}
 % C4.
-A useful policy must learn from videos without expert commands on the target (R1),
-respect a common source label budget (R2), and operate on images alone (R3).
-Target success is measured relative to the improvement available from an oracle
-(R4). The robot must also retain its original skill (R5) and issue commands at
-10~Hz (R6). Table~\ref{tab:requirements} distinguishes the policy budget from
-the additional supervision used by the labelers. We retained the proposed R4 and
-R5 thresholds and revised R6 from time per chunk to time per call when execution
-changed to temporal ensembling (Table~\ref{tab:deviations}).
+We restrict target supervision to video (R1), set a common budget for labeled
+source demonstrations (R2) and allow only images as policy inputs (R3).
+Table~\ref{tab:requirements} accounts separately for the extra supervision
+used to train the labelers. We measure transfer against the gain available
+from an oracle (R4) and check how much performance the robot retains on the
+source cube (R5). Both thresholds come from the proposal. Temporal ensembling
+requires a fresh prediction at every control step, so we revised the timing
+requirement (R6) to cover one policy call at 10~Hz
+(Table~\ref{tab:deviations}).
 
 \begin{table}[t]
-  \caption{Requirements and evidence. A, D and E are the targets evaluated with
-  our method. R4 and R5 use 95\% bootstrap intervals for (b), (e) and (h).
-  For (h), variation across training seeds is unknown. Results for (c) and (g)
-  are descriptive point estimates.}
+  \caption{Requirements and evidence for the main comparisons. On A, D and E,
+  we assess R4 and R5 with 95\% bootstrap intervals for (b), (e) and (h).
+  For (h), a single training seed leaves variation across seeds unknown.
+  We report point estimates for (c) and (g).}
   \label{tab:requirements}
   \centering
   \small
@@ -178,19 +187,19 @@ changed to temporal ensembling (Table~\ref{tab:deviations}).
       records its own actions on D. \\
     \addlinespace
     R2 & Label budget & Labeled source demonstrations & 100, or 300 if pilot success $<80\%$ &
-      Pilot: 37\%. All main policies use 300. Labelers use 100 extra turned grasps,
-      exceeding the original total. \\
+      The pilot reached 37\%. Main policies use 300. Labelers use 100 extra
+      turned grasps, exceeding the original total. \\
     \addlinespace
     R3 & Inputs & Observations at inference & RGB only &
-      Met. ACT receives zeroes for robot state. The IDM uses pairs of images. \\
+      Met. ACT receives zeros for robot state. The IDM uses pairs of images. \\
     \addlinespace
     R4 & Transfer & Fraction of the oracle's gain over (a) & $\geq 50\%$ &
-      (b) and (h): A, D, E. (e): A and D. (g): above threshold on D, the only test.
-      (c): below on all three. \\
+      (b) and (h) meet R4 on A, D and E. (e) meets it on A and D.
+      (g) exceeds it on D, its only target. (c) falls short on all three. \\
     \addlinespace
     R5 & Retention & Loss of source success relative to (a) & $\leq 10$ points &
-      (b): A and D. (e): met. (h): established on D only. (g): within budget on D.
-      (c): within budget on A and D. \\
+      (b) meets R5 on A and D. (e) meets it overall and (h) only on D.
+      Estimates meet the threshold for (g) on D and (c) on A and D. \\
     \addlinespace
     R6 & Real time & 95th percentile of ACT inference time & $<100$~ms per call &
       Met. Maximum reported p95 was 24.7~ms on the RTX 5060 Laptop GPU and
@@ -222,13 +231,17 @@ geometry can also alter the required actions, as in the wrist turn on E.
   \label{fig:scene}
 \end{figure}
 
-Our image-only policy $\pi_T(A_t\mid o_t)$ predicts a chunk
-$A_t=(a_t,\ldots,a_{t+19})$. Let $s(\pi, X)$ be the closed-loop success rate of
-policy $\pi$ on object $X$. Two reference policies anchor the requirements: $\pi_a$,
-trained on $\mathcal{D}_S$ only, and the oracle $\pi_d$, trained on $\mathcal{D}_S$ plus
-the target with its true actions. The candidate $\pi_T$ trains on $\mathcal{D}_S$ plus the
-target videos labeled by a model $f$, $\hat{a}_t = f(o_t, o_{t+1})$, that never reads an
-expert action of the target; the methods differ in what $f$ sees. R4 and R5 are
+For each target we train a policy $\pi_T(A_t\mid o_t)$ to predict a sequence of
+actions $A_t=(a_t,\ldots,a_{t+19})$ from the current images. To use a target video
+for training, we first estimate the missing command from each pair of observations,
+$\hat{a}_t=f(o_t,o_{t+1})$. We then combine the labeled video with $\mathcal{D}_S$.
+
+How much of the benefit of recording the true commands can we recover this way?
+We train a baseline $\pi_a$ on $\mathcal{D}_S$ alone and an oracle $\pi_d$ that
+also receives the target demonstrations with their true commands. Let $s(\pi,X)$
+be the fraction of trials in which policy $\pi$ successfully places object $X$.
+We compare the improvement on the target $T$ with the oracle's improvement (R4)
+and measure how much success the same policy loses on the source cube $S$ (R5).
 \begin{align}
   \text{R4:}\quad & G_T = \frac{s(\pi_T, T) - s(\pi_a, T)}{s(\pi_d, T) - s(\pi_a, T)} \geq 0.5,
   \label{eq:r4} \\
@@ -273,13 +286,18 @@ $[-1,1]$. Robot state serves label conversion and low-level control. The policy
 receives only images at inference (R3).
 
 \paragraph{Objects.}
-The 9~cm side lies along $x$ for B--D and along $y$ for E and F
-(Table~\ref{tab:objects}). The gripper opens along $y$ by at most 8.5~cm.
-Grasping the short side leaves 1.25~cm of clearance per finger for a 6~cm
-width and 0.75~cm for 7~cm. Raising the grasp on C and D by 2~cm reduced
-second attempts from 47\% to 12\%. E and F require a $90^\circ$ turn
-(Figure~\ref{fig:targetE}). On E, the block ends $0.8\pm0.3$~cm off-centre
-along $y$, where the goal allows only 1.5~cm of error.
+With the wrist in its usual orientation, the gripper opens along $y$.
+It can span the short side of B, C and D (Table~\ref{tab:objects}), but
+the wider blocks C and D leave less room for error. On those two blocks
+the gripper linkage can hit the block as the fingers close. Raising the
+grasp by 2~cm reduced the share of demonstrations that needed a second
+attempt from 47\% to 12\%.
+
+On E and F the long side lies along $y$. At 9~cm it exceeds the gripper's
+maximum opening of 8.5~cm, so the expert turns the wrist by $90^\circ$
+to grasp the short side (Figure~\ref{fig:targetE}). The orientation also
+matters at placement. Along the long side the block must land within
+1.5~cm of the centre of the goal.
 
 \input{figures/grasp.tex}
 
@@ -309,15 +327,19 @@ along $y$, where the goal allows only 1.5~cm of error.
 \end{table}
 
 \paragraph{Collection protocol.}
-Each seed fixes the initial state and expert randomness. We retained successful
-episodes only and used disjoint seed ranges for collection, validation and test.
-In a one-seed pilot, source ACT test success rose from 53\% with random yaw,
-variable speed and detours to 99\% with fixed yaw, fixed speed and no detours
-(Appendix~\ref{sec:earlier}). We adopted the latter settings before training
-on any target videos. Because the stock expert also rotates the grasp in 30\%
-of cube episodes, we recollected the main data with a fixed grasp orientation
-per object after deciding R2. We retained the original R2 decision. Contact
-jitter, hold duration and repeat attempts still vary.
+Each seed fixes the initial state and the expert's random choices. We kept
+successful demonstrations and reserved separate seeds for validation and test.
+In a pilot with one training seed, ACT placed the source cube in about half
+the trials when the expert varied its speed and took detours. With fixed yaw,
+constant speed and no detours it succeeded in almost every trial
+(Appendix~\ref{sec:earlier}). We adopted these settings before training on
+target videos.
+
+The stock expert also turns its grasp in 30\% of the cube episodes.
+To control which demonstrations show the turn, we collected the main data
+again with one grasp orientation per object. We kept the source budget
+chosen in the pilot (R2). Contact timing, hold duration and the number of
+grasp attempts still vary.
 
 \paragraph{Resources.}
 The \href{https://github.com/BrikHMP18/ecse-552-project}{project repository}
@@ -332,12 +354,13 @@ a local RTX 5060 Laptop GPU or a T4 on Modal. We used Weights
 \subsection{Designed solution and implementation}
 \label{sec:solution}
 % C6.
-For each training seed we fit one IDM on labeled source demonstrations and
-freeze its weights. For each pair of consecutive frames we infer the command
-that moved the arm between them. Each inferred command is paired with the
-earlier observation, so the policy never sees a future image. For each target we then train a separate
-ACT policy from scratch on source demonstrations and the retained pseudo-labeled
-videos. Only ACT runs at deployment (Figure~\ref{fig:pipeline}).
+We train one IDM per seed on the source demonstrations and freeze its weights.
+The same model then labels the videos of each new object. It can use the
+next frame to infer how the robot moved, but a policy acting on the robot
+has only the current view. We therefore pair each inferred command with the
+earlier frame. After filtering the labels, we train a separate ACT policy
+from scratch for each target. Only ACT runs at deployment
+(Figure~\ref{fig:pipeline}).
 
 \begin{figure}[t]
   \centering
@@ -350,22 +373,23 @@ videos. Only ACT runs at deployment (Figure~\ref{fig:pipeline}).
 \end{figure}
 
 \paragraph{Inverse dynamics model.}
-Unlike a policy, the IDM observes the consequence of the action it estimates
-\citep{morin2026idmssil}. It learns from the 300 original and 100 turned source
-demonstrations, denoted together by $\mathcal D_{S+}$. In method (b) only the IDM
-receives the extra 100 turned grasps. This keeps the source pool for ACT
-fixed at 300 across the main comparisons (R2). A separate control gives
-all 400 to ACT to measure the effect of the extra grasps alone
+The IDM learns to recognize a command from its effect on the scene
+\citep{morin2026idmssil}. To show it both wrist orientations we supplement
+the 300 standard demonstrations with 100 turned grasps of the same cube.
+We call this set $\mathcal D_{S+}$. In method (b) only the IDM sees the
+turned grasps, so ACT has the same source data as the baseline (R2).
+A separate control gives all 400 demonstrations directly to ACT
 (Section~\ref{sec:targetE}).
 
-For each camera we stack
-two successive $128\times128$ RGB frames and their difference. A shared ImageNet
+For each camera we stack two successive $128\times128$ RGB frames and
+their difference. A shared ImageNet
 ResNet-18 takes these nine channels. Its first layer starts with half the
 pretrained weights on each frame and zero weights on the difference. An MLP
 with one 512-unit ReLU layer maps the concatenated $3\times512$ features to
-seven action components. With $\sigma$ the component standard deviations from source
-training data (floored at $10^{-3}$) and $\odot$ denoting elementwise
-multiplication, the loss is
+seven action components. Joint angles and gripper opening have different
+scales, so we divide each error by the standard deviation $\sigma$ of the corresponding
+source action component, with a floor of $10^{-3}$. The loss uses elementwise
+multiplication $\odot$.
 \begin{equation}
   \mathcal L_{\mathrm{act}}(\theta)
   =\tfrac17\,\mathbb E_{\mathcal D_{S+}}
@@ -402,8 +426,10 @@ $\widetilde A_t$ denoting the normalized, padded chunk, the loss is
 \end{equation}
 The mask zeros errors after the episode ends. We train ACT for 2,000 epochs
 with AdamW, batch size 8, learning rate $10^{-5}$ and weight decay $10^{-4}$.
-At test time we set $z=0$ and query ACT every 100~ms. We average overlapping
-predictions for the current step with normalized weights proportional to
+At test time we set $z=0$ and query ACT every 100~ms. As the arm approaches
+the block, each new view gives the policy another chance to adjust the grasp.
+Since successive chunks overlap, several predictions refer to the same
+control step. We average them with normalized weights proportional to
 $\exp(-0.01i)$, indexing from $i=0$ for the oldest prediction.
 
 \paragraph{Attempted extension: domain-adversarial adaptation (c).}
@@ -465,28 +491,32 @@ action with the earlier frame. ACT receives the 300 standard demonstrations
 and exactly the target episodes retained by the seed-0 IDM filter.
 
 \paragraph{Deviations from the proposal.}
-Table~\ref{tab:deviations} (appendix) lists the decisions that differ from the proposal. Most follow
-from one finding: our first policy, a reimplementation of ACT with the proposal's settings,
-did not exceed 49\% validation success on the source cube
-(Section~\ref{sec:whatwentwrong}), so we adopted the original ACT and its conventions.
+Our first implementation of ACT succeeded in fewer than half of the source
+validation trials (Section~\ref{sec:whatwentwrong}). We adopted the original
+implementation and tested how to execute its predicted actions. On the same
+policy, averaging overlapping predictions raised validation success from
+41\% to 98\% compared with executing each chunk in full
+(Table~\ref{tab:execution}). This choice also changed how often the policy
+has to run (R6). Table~\ref{tab:deviations} lists the remaining changes.
 
 \subsection{Evaluation}
 \label{sec:evaluation}
 % C7: splits, metrics, and evaluation protocol.
 \paragraph{Splits.}
-Within each collection used to fit a labeler, a fixed permutation assigns eight
-of every ten episodes to training and two to validation. ACT independently
-splits the pooled source and retained target episodes 80/20 by episode
-(split seed 1). Counts throughout the paper refer to the available pool
-before this split. For example, the source baseline uses 240 episodes for
-training and 60 for validation. The oracle uses 400 and 100, respectively.
-For (b) on E, filtering leaves 381--383 training and 96 validation episodes.
-The random split is over the combined pool, so the same source budget does
-not guarantee identical training subsets. For pseudo-labeled transitions,
-the exporter reads only images and inferred labels. As in upstream ACT, normalization statistics include
-the internal validation episodes. We therefore use independent simulator
-rollouts for final model selection and testing. A separate 50-episode source
-set measures labeler error only.
+We split by episode so adjacent frames from one demonstration stay together.
+For each labeler we use a fixed 80/20 training and validation split within
+each collection. ACT applies the same proportions independently to the
+combined pool of source and retained target episodes (split seed 1).
+All demonstration counts refer to the pool before splitting. For instance,
+of the 300 demonstrations in the source baseline, 240 go to training and
+60 to validation. Changing which target videos pass the filter can also
+change which source episodes fall in the training subset.
+
+For pseudo-labeled videos the exporter reads only images and inferred
+commands. The original ACT implementation computes normalization statistics
+over the full pool, including the internal validation episodes. We therefore
+select and test policies on independent simulator rollouts. We reserve a
+separate set of 50 source demonstrations to measure labeler error.
 
 \paragraph{Selection and test.}
 We compare the lowest validation-loss ACT checkpoint with the final checkpoint
@@ -531,8 +561,9 @@ $[0.7,1.3]$, hue shifts up to half a colour cycle in either direction and
 translations up to four pixels per axis. \review{One draw applies to all cameras in
 a training sample. Validation and test images remain unchanged.}
   {Team}{Check that the colour jitter and translations apply to all views together and only during training.}
-We did not run the proposed policy-encoder alignment (f)
-\citep{kato2026udail}: the compute budget went to the benchmarks (g) and (h).
+We used the remaining compute budget for the two benchmarks (g) and (h),
+so we did not run the proposed policy-encoder alignment (f)
+\citep{kato2026udail}.
 
 \begin{table}[t]
   \caption{Training inputs. All rows use the same ACT architecture and 300 source
@@ -562,223 +593,236 @@ We did not run the proposed policy-encoder alignment (f)
 \label{sec:results}
 % C9: quantitative results and how the design meets the C4 constraints.
 % C10: quantitative comparison against alternatives on C4.
-We first ask whether augmenting the training images alone solves the task.
-We then compare the IDM with the oracle and two video-based benchmarks.
-Figure~\ref{fig:results} shows individual seeds alongside the means.
-Table~\ref{tab:main} summarizes all tested methods. We focus the video experiments
-on A, D and E. On B the oracle gains only 6 points over the baseline, and on C
-it loses 13, making the normalized comparison unstable. We retained both results.
+Colour augmentation was enough for the blue cube A. Videos helped most on
+block E, where the arm had to turn its wrist before closing the gripper.
+To separate the effects of appearance and grasp, we compared each policy
+on the same 100 test starts per object and training seed. Figure~\ref{fig:results}
+shows how much success varied across seeds. Table~\ref{tab:main} includes
+the two benchmarks and the adversarial extension.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/results.png}
-  \caption{Test success per object: mean of three seeds (bars and numbers), standard
-  deviation (lines) and each seed (dots), 100 rollouts per seed. Only the oracle uses
-  true target actions for training. The source group shows the
-  two source-only policies. We ran (b) on A, D and E. The low oracle result on C
-  comes from seed 0 (Appendix~\ref{sec:supp-oraclec}).}
+  \caption{Test success over 100 rollouts per object and seed. Bars show
+  three-seed means, lines show one standard deviation and dots show individual
+  seeds. The source group compares the two source-only policies. Only the
+  oracle trains on expert target actions. We evaluated the IDM policy on
+  A, D and E. The low oracle score on C comes from seed 0
+  (Appendix~\ref{sec:supp-oraclec}).}
   \label{fig:results}
 \end{figure}
 
 \subsection{Label budget (R2)}
-The pilot reached 37\% source validation success with 100 demonstrations,
-triggering the planned increase to 300. The main policies all use these 300.
-The labelers additionally use 100 turned grasps. We quantify the effect of this
-extra supervision with a 400-demonstration control (Section~\ref{sec:targetE}).
+With 100 demonstrations, the pilot policy succeeded in 37\% of source
+validation trials, below the 80\% threshold for keeping that budget.
+We therefore used 300 source demonstrations for every main policy.
+The labelers also saw 100 demonstrations with a turned grasp. To test
+whether those demonstrations alone explained transfer, we gave all 400
+directly to a separate ACT policy (Section~\ref{sec:targetE}).
 
 \subsection{Source-only baseline (a)}
-Source success was $90.7 \pm 12.1\%$ across seeds. The policy retained some ability
-to handle red blocks B (82.3\%) and C (59.0\%) but failed on the rotated red block E
-(0\%). On the blue objects A and D, it succeeded only once in 600 trials.
-In 596 of the 599 failures the object centre never reached the 6~cm lift threshold above the table
-(Table~\ref{tab:baseline} reports success by seed).
+The baseline placed the red cube in about nine out of ten trials.
+It often managed the red blocks B and C with the same grasp, but never
+placed E, the block that required a turn (Table~\ref{tab:baseline}).
+Changing the colour alone was enough to disrupt the grasp. Across the
+two blue objects A and D, the policy succeeded just once in 600 trials.
+In 596 of the 599 failures it never lifted the object to the lift threshold.
 
 \subsection{Oracle (d)}
-Training with true target actions gave 85.7\% on A, 92.7\% on D and 89.0\%
-on E (Table~\ref{tab:oracle}). Each target-specific policy retained mean source
-success within the R5 limit (87.0--96.3\% versus 90.7\%). On B the oracle
-reached 88.3\%, within the baseline's spread ($82.3\pm16.0\%$). On C it
-averaged only 46.0\%, below the baseline's 59.0\%. Seed 0 succeeded in
-3\% of trials, compared with 72\% and 63\% for seeds 1 and 2. Despite
-having the lowest validation loss, seed 0 closed the gripper about 1~cm
-off-centre, beyond C's 0.75~cm clearance (Appendix~\ref{sec:supp-oraclec}).
+When we supplied the missing commands, the oracle succeeded in roughly
+nine out of ten trials on each of A, D and E. For every oracle, the mean
+success rate on the source stayed within the retention limit
+(Table~\ref{tab:oracle}).
+
+On B, the oracle's gain was smaller than the variation across baseline
+seeds. On C, adding expert demonstrations actually lowered mean success.
+The run with the lowest validation loss closed the gripper about 1~cm
+off-centre, enough for one finger to land on the block. This policy
+succeeded in only 3\% of trials (Appendix~\ref{sec:supp-oraclec}).
+We therefore focused the video experiments on A, D and E, where the
+oracle gave us a clear improvement to measure against.
 
 \subsection{Augmentation (e)}
-Augmentation raised success on A to 98.7\%, exceeding the oracle's 85.7\%.
-On D, it raised success from 0\% to 66.7\%, near the 68.0\% on the
-identically shaped red block C. The remaining 26-point gap to the oracle on
-D suggests that colour alone does not explain the failures. On E, augmentation
-achieved just 0.3\% (Table~\ref{tab:augment}).
+Augmenting source images brought success on the blue cube A to 98.7\%,
+above the oracle mean. The augmented policy also handled the blue block D
+almost as often as its red counterpart C (66.7\% versus 68.0\%).
+That left a 26-point gap to the oracle on D even after the difference
+between colours had nearly disappeared. On E, where the grasp had to change,
+augmentation yielded just one success in 300 trials (Table~\ref{tab:augment}).
 
 \subsection{A target that changes the behaviour (E)}
 \label{sec:targetE}
-We chose E after screening four candidates on validation starts, using 20
-rollouts per seed for each of (a) and (e) (Table~\ref{tab:screening}).
-Augmentation handled three new appearances, including a checker texture.
-Only E defeated both policies on every trial. Its selection makes E a targeted
-stress test, so its effect size should not be generalized to arbitrary objects.
+We chose E after testing four candidates on 20 validation starts per seed
+with both source-only policies (Table~\ref{tab:screening}). Augmentation
+handled the three changes in appearance, including a checker pattern.
+Only E defeated both policies on every screening trial. We therefore
+interpret E as a deliberate test of a difficult grasp. Its effect size
+need not generalize to other objects.
 
 \paragraph{Does additional source supervision explain transfer?}
-The last wrist joint lies below $-1.2$~rad in 75.5\% of E's frames but only
-2.5\% of the original source frames (Figure~\ref{fig:wrist}). This diagnostic
-motivated the 100 additional turned grasps of the source cube.
-We trained a control policy directly on all 400 source demonstrations.
-It reached $84.3\pm4.5\%$ on the source and 0\%, 1\% and 6\% on E
-(mean 2.3\%, pooled Wilson interval [1.1, 4.7]\%).
-Exposure to the motion alone was insufficient to elicit it on the new block.
+The last wrist joint fell below $-1.2$~rad in 75.5\% of frames on E
+and just 2.5\% of the original source frames (Figure~\ref{fig:wrist}).
+This observation prompted us to collect the 100 turned grasps of the cube.
+Giving all 400 demonstrations directly to ACT produced a policy that
+could still pick up and place the cube but succeeded on E in only
+2.3\% of trials (Table~\ref{tab:idmpolicy}). Seeing the turn on the cube
+alone rarely led to a successful placement of the block.
 
 \subsection{Inverse dynamics model}
 \label{sec:idm}
-With consecutive frames 0.1~s apart, the IDM achieved a source validation
-sMAE of 0.023 in each seed (Figure~\ref{fig:idmval}, appendix). On the 50 held-out cube demonstrations, mean
-absolute error (MAE) was 0.029~rad for the last wrist joint and 0.013 for
-gripper opening (Table~\ref{tab:idm}). Adding turned grasps reduced wrist
-MAE on E from 0.785 to 0.274~rad. On A and D the corresponding errors
-with turned grasps were 0.043 and 0.028~rad.
+We first checked whether the motion between consecutive frames was
+large enough for the IDM to infer an action. With frames just 0.1~s
+apart, all three seeds reached a source validation sMAE of 0.023
+(Figure~\ref{fig:idmval}). On the held-out cube demonstrations, the
+mean absolute error (MAE) of the last wrist joint was about 0.03~rad.
+
+The wrist was harder to predict on E. Adding the
+turned grasps to the IDM's training set reduced the error on E from
+0.79 to 0.27~rad. Even then, it was several times larger than on either
+of the blue objects (Table~\ref{tab:idm}).
 
 \paragraph{Where do the inferred actions fail?}
-For evaluation only, we divided each trajectory at commanded closure,
-a 1~cm lift and commanded opening. Across approach, grasp, carry and release,
-wrist MAE on E was 0.018, 0.363, 0.211 and 0.606~rad, respectively.
-On the wider block D, gripper MAE was 0.005, 0.079, 0.119 and 0.011 on a
-unit scale. The largest errors thus occurred at release for E's wrist and
-during transport for D's gripper. Table~\ref{tab:phase} gives the full breakdown.
+For diagnosis, we used the command to close the gripper, a 1~cm lift
+and the command to reopen it to separate approach, grasp, carry and release.
+The IDM estimated both wrist angle and gripper opening accurately as
+the arm approached all three objects. The errors grew at different times
+once the fingers began to close. On E, wrist error rose during the grasp
+and peaked at release. On D, the error in gripper opening
+peaked while the arm carried the wider block (Table~\ref{tab:phase}).
 
 \paragraph{Wrist ambiguity and filtering.}
-In 14 of E's 200 episodes the true wrist target lay below $-4.5$~rad for
-more than 10\% of frames. Only three of the 100 turned source demonstrations
-covered this region. On these difficult episodes, median signed errors of
-5.8--6.1~rad correspond to nearly a full turn. Two frames can reveal the
-gripper orientation without identifying which revolution the wrist is on.
-The predicted trajectory can then jump by several radians between steps
-(Figure~\ref{fig:labels}).
+In 14 of E's 200 videos, the commanded wrist angle fell below $-4.5$~rad
+in more than 10\% of frames. Only three of the 100 turned source
+demonstrations reached this region. On those difficult frames, the median
+signed error across seeds ranged from 5.8 to 6.1~rad, nearly a full turn.
+The same gripper orientation can correspond to wrist angles one revolution
+apart. Switching between these angles produces abrupt jumps in the inferred
+commands (Figure~\ref{fig:labels}).
 
-The filter rejected 4--5 episodes on A, 0--3 on D and 21--23 on E per seed.
-For diagnosis only, we flagged any episode with a wrist error above 3~rad relative
-to the true command. The filter never reads true targets; its 2~rad threshold
-comes from the steps of the source demonstrations, while true targets revealed
-the full-turn errors it removes. On E the filter missed one or two flagged episodes and
-rejected at most two unflagged ones. Mean wrist error per episode fell from
-0.21 to 0.033~rad among retained videos. This episode average gives every
-video equal weight, whereas Table~\ref{tab:idm} weights individual transitions.
+The filter looks for jumps above 2~rad in the inferred commands.
+To check whether it caught the full turns, we separately flagged videos
+where the inferred wrist angle differed from the expert's by more than
+3~rad. Only this diagnostic uses the true commands. The filter caught
+all but one or two flagged videos per seed on E and reduced the average
+wrist error per video more than sixfold (Appendix~\ref{sec:filterdetails}).
 
 \subsection{Our method: IDM labeler (b)}
-
 \label{sec:idmpolicy}
-After filtering, ACT received 195--200 target videos on A and D and
-177--179 on E, alongside the 300 source demonstrations.
-On A, the IDM policy reached $83.0\pm17.8\%$, below augmentation (98.7\%).
-On D it reached $83.7\pm11.0\%$, 17 points above augmentation and 9 below
-the oracle. In 300 trials on D, failures before the lift threshold fell from
-79 with augmentation to 46 with the IDM. On E it reached $95.0\pm2.6\%$, compared with 2.3\% for the
-400-demonstration control and $89.0\pm7.2\%$ for the oracle. The oracle's
-seeds ranged from 83\% to 97\%, so the higher mean alone does not establish
-superiority. The lift failure count on E fell from 289 of 300 trials for the
-control to 9 of 300 for our method.
+The largest gain came on E. With the videos labeled by the IDM,
+ACT succeeded in 95\% of trials, compared with 2.3\% for the control
+trained directly on all the source demonstrations. The difference was
+already clear at the lift. In 300 trials the control failed to lift
+the block 289 times and our policy only nine times. Our mean success
+exceeded the oracle's 89\%, although the difference is within the
+uncertainty of the comparison (Section~\ref{sec:compare}).
 
-The wrist views in Figure~\ref{fig:rolloutsE} show why the grasp matters.
-The augmented policy tries to span the 9~cm side with an 8.5~cm gripper.
-The IDM-trained policy turns the gripper to span the 6~cm side instead.
-These are illustrative validation trials. Table~\ref{tab:main} reports
-success across the held-out test starts.
+Figure~\ref{fig:rolloutsE} compares our policy with augmentation from
+the same validation start. The wrist view shows why the augmented
+policy misses the block. It tries to span the long side, which is wider
+than the open gripper. The policy trained on IDM labels turns the
+gripper to span the short side and lifts the block.
 
 \input{figures/rollouts.tex}
 
-\paragraph{Retention and the label filter (R5).}
-After transfer to A and D, source success averaged 92.7\% and 93.3\%, respectively.
-After transfer to E it fell from 90.7\% to 71.0\%. All three seeds lost source
-success relative to the matching baseline, by 34, 12 and 13 points. Seed 0 was
-already weak on source validation (34\% and 36\% for the two checkpoints).
-The rejected episodes covered the same starting area as the retained ones,
-but the filter disproportionately removed a specific wrist configuration.
-For IDM seed 0, the true wrist target went below $-4.5$~rad in 15 of 21
-rejected episodes versus 5 of 179 retained episodes.
+On D, labeling the videos raised success from 66.7\% with augmentation
+to 83.7\%. Here too, the arm was more likely to lift the block. In 300
+trials, failures before the lift fell from 79 to 46. On the blue cube A,
+the simpler policy trained with augmentation remained the most successful
+(Table~\ref{tab:main}).
 
-Without filtering, mean source success was 86.0\% and E success was 95.3\%
-(Table~\ref{tab:idmpolicy}). Source success increased by 32, 10 and 3 points
-across the three seeds. Removing the filter also changes ACT's training pool
-and therefore its train/validation split. Three seeds cannot separate these
-effects. Filtering reduced label error on retained episodes, but provided
-little evidence of improved task success on E.
+\paragraph{Retention and the label filter (R5).}
+Source success remained above 90\% on average after transfer to A and D.
+After transfer to E it fell from 90.7\% to 71.0\%. All three seeds lost
+success relative to their respective baselines. The largest drop was
+in seed 0, which already struggled on the source validation starts
+at both checkpoints.
+
+The filter kept 177--179 of the 200 videos on E. Rejected and retained
+videos covered the same starting area, but rejection was concentrated at
+one wrist configuration. For seed 0, the true wrist target went below
+$-4.5$~rad at least once in 15 of 21 rejected videos and only 5 of 179
+retained videos.
+
+Without filtering, success on E barely changed (95.3\%) while source
+success rose to 86.0\%. All three seeds improved on the cube
+(Table~\ref{tab:idmpolicy}). Returning the rejected videos also changed
+the pooled train/validation split. With three seeds we cannot separate
+these effects. The filter reduced label error on the retained videos,
+but we found little evidence that it improved task success on E.
 
 \subsection{Attempted extension: DANN-adapted IDM (c)}
 \label{sec:dann}
-
-We tested whether aligning image features improved the IDM's labels.
-The prespecified criterion for continuing was a target sMAE at least 5\%
-below the best unadapted seed on that target. No target passed.
+Feature alignment increased label error on every target. To continue
+training further seeds, we had required a reduction in target sMAE of at
+least 5\% relative to the best unadapted seed on each target.
 \review{We stopped after seed 0 but departed from the rule by training its ACT
 policies to measure the downstream effect.}
   {Myriam}{Confirm the stopping rule, the seed-0 policy exception and the checkpoint difference in the mixed-batch control.}
 
 \paragraph{A wrist offset persisted throughout the motion.}
-For matched seed 0, target sMAE rose from 0.030 to 0.114 on A, 0.065 to
-0.220 on D and 0.065 to 0.198 on E (Table~\ref{tab:dann}).
-A concern was that alignment might discard the cues needed to infer grasp
-width. \review{On D, gripper MAE increased from 0.113 to 0.125, while wrist MAE
+At seed 0, target sMAE was three to four times higher with DANN than
+with the unadapted IDM (Table~\ref{tab:dann}). We asked whether alignment
+obscured the cues needed to infer grasp width.
+\review{On D, gripper MAE increased from 0.113 to 0.125, while wrist MAE
 rose from 0.031 to 0.690~rad.}
-  {Myriam}{Compare wrist and gripper errors on D during grasp and carry in Table~\ref{tab:phase}. Note the unequal seed counts.} Wrist errors appeared even before contact
-(Table~\ref{tab:phase}). The mean signed offsets were $-0.49$, $-0.69$ and
-$+1.00$~rad on A, D and E. A filter based on consecutive jumps cannot
-detect a persistent offset.
+  {Myriam}{Compare wrist and gripper errors on D during grasp and carry in Table~\ref{tab:phase}. Note the unequal seed counts.}
+Wrist errors appeared even before contact (Table~\ref{tab:phase}).
+Mean signed offsets ranged from $-0.69$ to $+1.00$~rad across targets.
+A filter that detects sudden jumps misses a persistent offset.
 
 \paragraph{Control and downstream effect.}
-With mixed batches but no adversarial gradient ($\lambda=0$), D's sMAE
-rose further (0.607), and only 2 of 200 videos passed the filter.
-Re-estimating batch normalization statistics alone did not restore accuracy.
-Mixed-batch training and checkpoint selection also differ from (b), which
-limits attribution to the adversarial objective. Discriminator performance
-fluctuated throughout training (Figure~\ref{fig:danncurves}).
+On D, mixing source and target batches without the adversarial gradient
+($\lambda=0$) raised sMAE further to 0.607. Only 2 of 200 videos passed
+the filter. Recomputing batch normalization statistics did little to
+restore accuracy. Both batch composition and checkpoint selection differed
+from the unadapted IDM, so the comparison cannot isolate the effect of the
+adversarial objective. Discriminator performance fluctuated throughout
+training (Figure~\ref{fig:danncurves}).
 
-The adapted labels retained 171, 55 and 172 videos on A, D and E.
-ACT achieved 6\%, 0\% and 0\% success, compared with 63\%, 75\% and 98\%
-for (b) at the same seed (Table~\ref{tab:danpolicy}). In 50 validation
-rollouts per target, the arm failed to lift the object 45, 50 and 50 times.
-The failures are consistent with a grasp error, although we did not measure
-the wrist angle during these rollouts.
+The policy trained on the adapted labels placed the blue cube in
+6\% of trials and never placed either block (Table~\ref{tab:danpolicy}).
+The validation rollouts help locate the failure. In 50 trials per
+object the arm failed to lift the cube 45 times and the blocks every
+time. We did not measure wrist angle in those rollouts, so we cannot
+link individual missed grasps to the offset.
 
 \subsection{Benchmark: iterative BCO (g)}
 \label{sec:bco}
-On D, one round of interaction raised mean success from 83.7\% to 89.3\%
-(251 to 268 successes in 300 trials). The 5.7-point improvement was
-concentrated in the weakest seed. Changes by seed were $+20$, 0 and $-3$
-points (Table~\ref{tab:bco}). The source mean rose from 93.3\% to 97.0\%.
-We did not measure whether the updated IDM reduced gripper error on D.
-The first round recovered 96\% of the oracle gain, but it also required 200
-additional target rollouts per seed and five more epochs of IDM training.
-We cannot isolate the contribution of the new data from the longer training.
+One round of interaction on D improved mean success by 5.7 percentage
+points. The entire gain came from the weakest seed, which improved
+by 20 points (Table~\ref{tab:bco}). Each policy collected 200 rollouts
+on D and we trained the IDM for five more epochs. We cannot tell how
+much of the gain came from the new experience and how much came from
+the extra training. We also did not measure whether the new IDM
+estimated the gripper opening more accurately.
 
-With policy training taking 3.5~h instead of the estimated 1.15~h, we limited
-round two to seeds 0 and 1 before running either. \review{Comparing the same two
-seeds throughout, success on D went from 77.5\% to 87.5\% to 82.0\%
-(Table~\ref{tab:bco2}). Both seeds declined in round two, by 2 and 9 points,
-while both reached 99\% on the source.}
-  {Myriam}{Check the matched-seed comparisons across rounds, the 200 interactions per seed and the extra optimization budget.} Two seeds provide limited evidence
-about the effect of further interaction.
+Policy training took about three times as long as we had budgeted,
+so we restricted the second round to seeds 0 and 1 before running either.
+\review{Comparing only these two seeds across rounds, both policies lost
+ground on D in the second round, although both placed the source cube
+in 99\% of trials (Table~\ref{tab:bco2}).}
+  {Myriam}{Check the matched-seed comparisons across rounds, the 200 interactions per seed and the extra optimization budget.}
+With just two runs we cannot tell whether more interaction generally helps.
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
-\review{We matched seed 0 and the retained training episodes for the two labelers
-(195 on A, 197 on D and 179 on E).}
-  {Zheng}{Check the matched episodes and seeds in Table~\ref{tab:lapa}. On E the IDM scored 98\% at seed 0 and 95\% on average.} Compared with the IDM, LAPA gained
-26 points on A (89\% versus 63\%), lost 13 on D (62\% versus 75\%) and
-lost 5 on E (93\% versus 98\%). The A and E results fall within the range
-of the three IDM seeds. On D, all three IDM policies exceeded the LAPA
-result (75--96\%, Table~\ref{tab:lapa}). With only one LAPA seed we cannot
-estimate its training variability.
+\review{We compared the two labelers at seed 0, giving ACT exactly the same
+target videos under both methods.}
+  {Zheng}{Check the matched episodes and seeds in Table~\ref{tab:lapa}. On E the IDM scored 98\% at seed 0 and 95\% on average.}
+On the blue cube, LAPA led the IDM by 26 points. This was also the
+IDM's weakest run on the cube. Compared with the mean of the three
+IDM runs, the lead shrank to six points. On E the two labelers gave
+similar results. D was the only object on which the LAPA policy
+scored below every IDM run (Table~\ref{tab:lapa}).
 
-Compared with the three-seed IDM means, LAPA gained 6 points on A and
-lost 2 on E. Source success for LAPA was 92\%, 95\% and 80\% after transfer
-to A, D and E, respectively. On E that is 9 points above the IDM mean.
-Checkpoint choice mattered on D: the lowest-loss checkpoint (epoch 1345)
-reached 92\% on source validation rollouts versus 50\% for the last epoch
-(1999). Table~\ref{tab:lapa} reports the Wilson intervals and selections.
+For LAPA the bootstrap captures variation in test starts but cannot
+estimate variation across training seeds. Conditional on the single
+seed tested, LAPA recovered more than half the oracle's
+gain on all three objects (Table~\ref{tab:intervals}). On E it retained
+more source success than the average IDM policy, although its estimated
+loss still exceeded the ten-point limit.
 
-For R4, $G_T$ and its 95\% interval were 1.04 [0.90, 1.26],
-0.67 [0.56, 0.78] and 1.04 [0.95, 1.15]
-on A, D and E, respectively. All clear the R4 threshold conditional on
-seed 0. The estimated source drops were $-1.3$ [$-14.7$, 10.0], $-4.3$
-[$-17.3$, 6.3] and 10.7 [$-3.7$, 23.3] points. \review{Only D clears the strict
+\review{Only D clears the strict
 R5 interval criterion. On A the upper bound touches the threshold.}
   {Zheng}{Verify R5 on A against the unrounded upper bound and retain the distinction between rollout and training uncertainty.}
 
@@ -841,119 +885,121 @@ the original skill.
 \end{table}
 
 \paragraph{Transfer and retention.}
-For our method, the 95\% intervals for $G_T$ were [0.73, 1.25] on A,
-[0.79, 1.04] on D and [0.98, 1.17] on E. All three lower bounds exceed 0.5.
-The interval on E includes 1, so the data are compatible with oracle-level
-performance. Augmentation met R4 on A [1.02, 1.40] and D [0.62, 0.82]
-but recovered almost none of the gain on E [0.00, 0.02].
+The IDM policy recovered more than half the oracle's gain on all three
+objects, even at the lower end of each confidence interval
+(Table~\ref{tab:intervals}). On E the interval includes the oracle's
+own performance, so the higher mean leaves open which policy would
+do better across more training runs. Augmentation met the same transfer
+criterion on A and D and recovered almost none of the gain on E.
 
-The estimated source drops for our method were $-2.0$ [$-15.3$, 9.0] points
-on A, $-2.7$ [$-15.7$, 7.7] on D and 19.7 [$-3.7$, 46.3] on E.
-R5 holds on A and D. On E the mean loss exceeds 10 points, although the
-interval also allows a small improvement. Augmentation retained the source
-skill with a drop of $-4.3$ [$-18.0$, 7.0] points.
+The distinction between transfer and retention matters most on E.
+The IDM policy lost an average of about 20 points on the cube, twice
+the allowance in R5. The interval is wide enough to include a small
+improvement, so the size of the loss remains uncertain. On A and D
+even the upper bound stayed within the allowance. Augmentation also
+retained the original skill.
 
-\begin{samepage}
 \paragraph{Real-time inference (R6).}
-Across 84 test evaluations of (a), (b), (d) and (e) on an RTX 5060 Laptop
-GPU, the 95th percentile of inference time ranged from 10.1 to 18.1~ms
-per call, including 15.0--16.3~ms for (b). For (c), the range was
-10.3--24.7~ms. On a T4, iterative BCO took 25--39~ms in round one and
-25.6--27.3~ms in round two. The LAPA-trained policy took 26--38~ms.
-All policies met the 100~ms budget at the 95th percentile, although one
-call for (c) took 100.4~ms. The different GPUs preclude a direct speed
-comparison.
-\end{samepage}
+The robot needs a new command every 100~ms. Since all labeling takes
+place offline, only ACT has to run within that time. The slowest
+95th percentile across our tests was 39~ms, well within the budget.
+Individual calls could still run late. One call for (c) took 100.4~ms.
+We measured the policies on two different GPUs, so these timings
+establish feasibility on the tested hardware and do not rank the methods.
 
 \section{Discussion and Conclusions}
 \label{sec:discussion}
 
 \paragraph{When are videos useful?}
-The key distinction is whether the policy needs to tolerate a different image
-or choose a different grasp. On A, changing the training colours was enough.
-On D, where grasp width also changes, IDM labels closed 17 of the 26 points
-between augmentation and the oracle. On E, the extra cube demonstrations
-taught the IDM to recognize the turned grasp, while the videos showed ACT
-when to use it. A policy trained directly on those same source demonstrations
-rarely turned successfully on E. This result supports transfer of a known
-motion to a new object. We did not demonstrate acquisition of an unseen motion:
-without the turned demonstrations the IDM's wrist labels on E were off by
-0.79~rad, and we trained no policy on them.
+Changing the colour of a cube leaves the grasp unchanged. On A, colour
+augmentation paired the same commands with many cube colours.
+On D, the wider block also changed how far the fingers could close.
+The videos showed the gripper handling that width, and the policy trained
+with IDM labels failed less often before lifting the block.
+
+E helps explain what the source demonstrations and target videos each
+contribute. Adding turned grasps of the cube improved the IDM's estimates
+of wrist motion. A policy trained directly on the same demonstrations
+still rarely succeeded on E. The videos showed the turn together with the
+block orientation that called for it. This suggests that ACT learned
+when to use a familiar motion. We trained no policy with labels from
+an IDM that had never seen the turn, so we cannot say whether those
+labels would have sufficed.
 
 \paragraph{What did the design cost?}
-The offline labeler lets us deploy the same image-only ACT policy within the
-10~Hz budget (R3, R6). It needs no expert target commands or interaction on the
-new object for training (R1). The 300-demonstration policy budget was common
-to all main comparisons, but the additional 100 source demonstrations for the
-IDM exceeded the original total label budget (R2). This matters when collecting
-a new source grasp is itself expensive.
+Our method needs only videos of the new object for training (R1).
+Labeling them offline lets the same image-only ACT policy run at
+10~Hz (R3, R6). ACT kept the common budget of 300 source demonstrations,
+but the extra 100 turned grasps for the IDM exceeded the original
+total label budget (R2).
 
-One 12.0M-parameter IDM served all targets within a seed and took 0.16~h to
-train on an A10G. The LAPA labeler combined a 44.8M-parameter quantizer with a
-12.0M-parameter decoder. Training took 2.45~h for the LAQ and 0.15~h
-for the decoder on the same GPU type. The subsequent ACT stage took about
-3~h per target with LAPA labels. Our quantizer is smaller than the 356.4M-parameter
-reference configuration and we did not train the original 7B latent policy.
-The benchmark therefore evaluates this labeler design, not full-scale LAPA.
-Iterative BCO achieved a higher mean on D at the cost of target interaction.
-The gain depended on one seed, and another round did not improve either
-of the two policies tested.
+We needed only one IDM per training seed to label all three objects.
+It took about ten minutes to train on an A10G. Training the LAPA
+quantizer and action decoder took about two and a half hours on the
+same GPU type, before training ACT. This comparison applies to our
+smaller quantizer and decoder (Section~\ref{sec:lapa-method}). We did
+not train the original seven-billion-parameter latent policy.
+
+Iterative BCO needed access to D for practice. Only one seed improved
+in the first round and neither of the two we retested improved in the second.
 
 \paragraph{Why can a successful target policy fail on the source?}
-On E, R4 held but R5 remained unproven. The largest source loss occurred
-in seed 0, where 51 of 57 failed source trials never reached the lift
-threshold. The policy may apply a turned grasp to the cube, but lift failure
-alone cannot identify the wrist orientation. Measuring wrist angles at contact
-on both objects would test this explanation. The unfiltered variant retained
-more source success on average, so any benefit of removing large label jumps
-should be weighed against the loss of demonstrations at difficult poses.
+After learning E, all three policies lost some ability to handle the cube.
+The largest loss occurred in seed 0, where 51 of 57 failed source trials
+ended without a lift. The policy may have turned the gripper on the cube
+as well. Measuring wrist angles at contact on both objects would test
+this explanation. Keeping the videos with large label jumps improved
+average source success while leaving success on E nearly unchanged.
+Those videos also covered unusual wrist positions, and keeping them
+changed the training split. We cannot tell which change mattered for
+retention.
 
 \paragraph{Checkpoint variability.}
-Among 30 runs of (a), (b), (d) and (e), we selected the lowest-loss checkpoint in the
-source rollout comparison 13 times and the last checkpoint 17 times.
-The largest gap was 79 points (Figure~\ref{fig:selection}). \review{This sensitivity
-to checkpoint choice is consistent with \citet{mandlekar2022offline}.}
+Neither the final checkpoint nor the one with the lowest validation loss
+consistently performed better in source rollouts (Figure~\ref{fig:selection}).
+\review{This sensitivity to checkpoint choice is consistent with \citet{mandlekar2022offline}.}
   {Team}{Check the citation on checkpoint variability against the reported 13 versus 17 selections and distinguish our measurements from prior work.}
-Source validation avoids selecting on target outcomes, but it cannot guarantee
-transfer. For example, seed 0 of the oracle on C had the lowest validation
-loss and achieved only 3\% test success on C. Pooled Wilson intervals describe
-rollout uncertainty and conceal this variability across training runs.
+Selecting on the source can miss errors that matter more on the target.
+A 1~cm offset at closure fits within the cube's clearance but can put
+a finger on top of C (Appendix~\ref{sec:supp-oraclec}). Pooled Wilson
+intervals omit this variation across training runs.
 
 \paragraph{What went wrong.}
 \label{sec:whatwentwrong}
-Our first implementation predicted joint increments in open-loop chunks of
-ten. With stochastic demonstrations, validation success was 23\%, 49\% and
-31\% for 100, 200 and 300 demonstrations (one seed each). We switched to
-the original ACT code, absolute targets and more consistent demonstrations.
-Several factors changed together, so we cannot assign the improvement to
-one change. Adversarial alignment also proved counterproductive in the
-single seed tested. The wrist offset appeared during approach as well as
-grasping, which argues against loss of grasp-width cues as the sole explanation.
+Our first implementation executed ten joint increments at a time.
+Collecting more demonstrations did little to improve it
+(Appendix~\ref{sec:earlier}). We changed the ACT implementation, action
+representation and demonstrations together, so we cannot attribute the
+improvement to any one change. Adversarial alignment also worsened the
+labels in the single seed tested. The wrist offset appeared before the
+fingers closed, so loss of grasp-width cues alone is unlikely to explain it.
 
 \paragraph{Limits of generalization.}
-The camera views, initial arm pose and object yaw were fixed. Recorded or
-generated videos may introduce additional changes in viewpoint, timing and
-image quality. Even in simulation, combining colour and orientation changes
-exposed a limit. On F, the blue version of E, the IDM's wrist MAE was
-0.196~rad versus 0.274~rad on E. Yet the source baseline, augmentation,
-the E-trained IDM policy and the E oracle each achieved 0/50 validation
-successes per seed on F. No policy trained on F. Accurate action inference
-alone does not ensure that ACT recognizes a new appearance at deployment.
+Our simulator fixed the cameras, initial arm pose and object yaw.
+Recorded or generated videos may also vary in viewpoint, timing and image
+quality. Even with fixed cameras, the policies struggled when colour and
+orientation changed together. On F, the blue version of E, the IDM
+had a lower mean wrist error than on E (Table~\ref{tab:idm}).
+Yet the source baseline, augmentation, the IDM policy trained for E and
+the E oracle each failed all 50 validation trials per seed on F. None had
+trained on F. This test separates the IDM's ability to read a motion from
+ACT's ability to choose it for an unfamiliar object.
 
 We selected E after validation screening and used target diagnostics to
-guide source collection and filtering. These choices limit claims about
-unseen objects. Three training seeds give limited precision, particularly
-for retention. The single-seed comparisons for (c) and (h) require replication.
+guide source collection and filtering. These choices limit what we can
+infer about other objects. Three training seeds leave considerable
+uncertainty about retention. The DANN and LAPA comparisons each rely on
+one seed and need replication.
 
-\newpage
 \paragraph{Conclusion.}
-For a colour change, source augmentation achieved 98.7\% success without
-target videos. When the grasp had to turn, the IDM--ACT pipeline reached
-95.0\% versus 2.3\% for the control with the same labeled source pool.
-It recovered at least half the oracle gain on all three evaluated targets
-(R4), but established retention only on A and D (R5). A useful next test
-would combine source colour augmentation with IDM labels and evaluate
-both the original cube and a new object requiring a turned grasp.
+Colour augmentation was enough for a blue cube. The videos helped
+most when the robot had to choose a different grasp. The IDM had seen
+the wrist turn on the cube, and the videos showed ACT when to use
+it on the block. The IDM policy recovered at least
+half the oracle's gain on A, D and E (R4). We established retention
+only on A and D (R5). We would next add colour augmentation to
+training with IDM labels on E and test whether the policy can place
+both the blue block F and the original cube.
 
 \section*{Contributions}
 
@@ -1001,6 +1047,7 @@ reported results against the experiment logs.
 
 \clearpage
 \appendix
+\setlength{\intextsep}{6pt plus 1pt minus 1pt}
 \section{Supplementary results}
 \label{sec:supp}
 
@@ -1102,7 +1149,8 @@ across the reported seeds.
 \begin{table}[H]
   \caption{LAPA labeler (h), seed 0: test success over 100 rollouts with the 95\% Wilson
   interval, against the IDM labeler (b), seed 0 and three seeds
-  (Table~\ref{tab:idmpolicy}). Both labelers train ACT on the same kept episodes. Selection
+  (Table~\ref{tab:idmpolicy}). Both labelers use the same target episodes for ACT
+  (195 on A, 197 on D and 179 on E). Selection
   on 100 source validation rollouts: A last, epoch 1999 (98\% against 69\% for best); D
   best, epoch 1345 (92\% against 50\% for last); E last, epoch 1999 (83\% against 78\% for
   best).}
@@ -1190,7 +1238,65 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
+\begin{table}[H]
+  \caption{Bootstrap intervals (95\%) for the estimates in Table~\ref{tab:r4}.
+  Transfer requires a lower bound above 0.5 and retention an upper bound below
+  10 points. For LAPA the candidate policy is fixed at seed 0. Augmentation
+  uses one policy across objects, so small differences in its source bounds
+  come from resampling.}
+  \label{tab:intervals}
+  \centering\small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcc@{}}
+    \toprule
+    Object & Method & Oracle gain recovered (R4) & Source loss in points (R5) \\
+    \midrule
+    A & (e) Augmentation & $[1.02,1.40]$ & $[-18.0,7.0]$ \\
+      & (b) IDM          & $[0.73,1.25]$ & $[-15.3,9.0]$ \\
+      & (h) LAPA         & $[0.90,1.26]$ & $[-14.7,10.0]$ \\
+    \midrule
+    D & (e) Augmentation & $[0.62,0.82]$ & $[-18.0,7.0]$ \\
+      & (b) IDM          & $[0.79,1.04]$ & $[-15.7,7.7]$ \\
+      & (h) LAPA         & $[0.56,0.78]$ & $[-17.3,6.3]$ \\
+    \midrule
+    E & (e) Augmentation & $[0.00,0.02]$ & $[-17.7,7.0]$ \\
+      & (b) IDM          & $[0.98,1.17]$ & $[-3.7,46.3]$ \\
+      & (h) LAPA         & $[0.95,1.15]$ & $[-3.7,23.3]$ \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\paragraph{Training cost.}
+On an A10G, the IDM (12.0M parameters) took 0.16~h per seed. The LAPA
+quantizer took 2.45~h and its decoder (12.0M parameters) took 0.15~h.
+ACT training with LAPA labels took about 3~h per target. For iterative
+BCO we budgeted 1.15~h per policy and measured 3.5~h.
+
+\paragraph{Inference time.}
+Across 84 test evaluations of (a), (b), (d) and (e) on the RTX 5060 Laptop
+GPU, the 95th percentile ranged from 10.1 to 18.1~ms per call
+(15.0--16.3~ms for the IDM policies). For (c) it ranged from 10.3 to
+24.7~ms. On the T4, the ranges were 25--39~ms and 25.6--27.3~ms for
+the two BCO rounds and 26--38~ms for LAPA.
+
 \subsection{Target E and the IDM's labels}
+\label{sec:filterdetails}
+
+In 100 expert episodes on E the block ended $0.8\pm0.3$~cm off-centre
+along its long axis. For a centred grasp the gripper leaves 1.25~cm
+per finger on E and 0.75~cm on the wider blocks C and D.
+
+The filter rejected 4--5 videos per seed on A, 0--3 on D and 21--23 on E.
+On E it rejected at most two videos per seed that the diagnostic did
+not flag. Mean wrist error fell from 0.21 to 0.033~rad on the retained
+set, weighting each video equally. Table~\ref{tab:idm} weights each
+transition equally.
+
+With the filter, ACT trained on 381--383 episodes and validated on 96 for E.
+The oracle split was 400 and 100. Relative to the source baseline, the
+filtered E policies lost 34, 12 and 13 points on the cube for seeds 0,
+1 and 2. The two seed-0 checkpoints scored 34\% and 36\% on source
+validation. Removing the filter raised source test success by 32, 10 and
+3 points, respectively (Table~\ref{tab:idmpolicy}).
 
 \begin{table}[H]
   \caption{Screening of candidate targets: validation success of the three seeds of
@@ -1444,6 +1550,10 @@ after about 1,000 epochs while success keeps changing.
 
 \section{Results on earlier data}
 \label{sec:earlier}
+Our initial reimplementation with open-loop chunks of ten achieved
+23\%, 49\% and 31\% source validation success with 100, 200 and 300
+stochastic demonstrations, respectively (one training seed each).
+We then switched to the original ACT implementation.
 Before the grasp-turn change (Section~\ref{sec:data}), with one seed, the same ACT reached 53\%
 on the stochastic data and 99\% on the deterministic data (Table~\ref{tab:earlier}).
 Executing each chunk open loop, as the proposal planned, dropped success from 98\% to 41\%
