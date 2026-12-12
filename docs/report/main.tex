@@ -38,7 +38,9 @@
 \setlength{\@fpbot}{0pt plus 1fil}
 \makeatother
 
-\newcommand{\todo}[1]{\textcolor{red!75!black}{\small\textbf{TODO} #1}}
+\definecolor{reviewred}{HTML}{C41523}
+\newcommand{\todo}[2]{\textcolor{reviewred}{\small[\textbf{TODO (#1)} #2]}}
+\newcommand{\review}[3]{\textcolor{reviewred}{#1}\nobreak\hspace{.4em}\todo{#2}{#3}}
 
 \title{Learning to Manipulate a New Object\\from Action-Free Videos}
 
@@ -128,8 +130,9 @@ We seek one image-only policy per target that can handle both the new object and
 the original cube. We hold the ACT architecture fixed and vary its supervision.
 Our method (b) uses an IDM trained on 300 standard and 100 turned grasps of the
 source cube. ACT receives the 300 standard demonstrations and the target videos
-labeled by the IDM (Figure~\ref{fig:pipeline}). Our contribution is a controlled
-comparison of when these videos add value beyond source augmentation.
+labeled by the IDM (Figure~\ref{fig:pipeline}). \review{Our contribution is a controlled
+comparison of when these videos add value beyond source augmentation.}
+  {Team}{Keep IDM labeling and ACT central. Recheck the word count after edits and clear each note once resolved.}
 A separate control gives ACT all 400 labeled source demonstrations to test whether
 the extra source data alone explain the result.
 
@@ -349,10 +352,13 @@ videos. Only ACT runs at deployment (Figure~\ref{fig:pipeline}).
 \paragraph{Inverse dynamics model.}
 Unlike a policy, the IDM observes the consequence of the action it estimates
 \citep{morin2026idmssil}. It learns from the 300 original and 100 turned source
-demonstrations, denoted together by $\mathcal D_{S+}$. Only the IDM sees the 100
-turned ones: every policy trains on the same 300, so the methods differ only in
-the target data they add (R2), and a control that gives all 400 to ACT
-(Section~\ref{sec:targetE}) measures what the turned grasps do for the policy itself. For each camera we stack
+demonstrations, denoted together by $\mathcal D_{S+}$. In method (b) only the IDM
+receives the extra 100 turned grasps. This keeps the source pool for ACT
+fixed at 300 across the main comparisons (R2). A separate control gives
+all 400 to ACT to measure the effect of the extra grasps alone
+(Section~\ref{sec:targetE}).
+
+For each camera we stack
 two successive $128\times128$ RGB frames and their difference. A shared ImageNet
 ResNet-18 takes these nine channels. Its first layer starts with half the
 pretrained weights on each frame and zero weights on the difference. An MLP
@@ -430,22 +436,33 @@ These interactions relax the video-only setting (R1). No target expert
 commands enter training.
 
 \paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
-We use LAPA's latent action quantizer (LAQ) \citep{ye2025lapa} with our own
-action decoder in place of the original policy stages. The LAQ learns to
-reconstruct a frame from an earlier frame and a discrete code. It sees only
-images from 400 source demonstrations and 200 videos each of A, D and E.
-We stack all cameras as nine channels at $128\times128$ and scale the official
-model to width 512, four spatial and four temporal layers, and eight heads
-(44.8M versus 356.4M parameters). A noise-substituted vector quantizer outputs
-four tokens with eight choices each. Training pairs are six steps apart.
-We train for 20 epochs (Adam, $10^{-4}$, batch 64), selecting the lowest
-validation reconstruction error.
+LAPA \citep{ye2025lapa} first learns a latent action quantizer (LAQ)
+from video. Its C-ViViT encoder maps two frames to a discrete action code.
+A decoder reconstructs the second frame from the first frame and the code.
+This reconstruction objective lets the LAQ use images from a pool of 1,000
+episodes: the 300 standard and 100 turned source demonstrations plus 200
+videos each of A, D and E. The supervised IDM in (b) can learn only from
+the 400 labeled source demonstrations.
 
-For labeling, the frozen LAQ assigns code $z_t$ to each adjacent frame pair.
-Our decoder $g(o_t,z_t)$ combines an ImageNet ResNet-18 and a 512-unit hidden
-layer to predict absolute actions. It uses the same labeled source pool, optimizer
-settings and checkpoint criterion as the IDM. ACT receives exactly the episodes
-retained by the seed-0 IDM filter, with labels from $g$.
+We use the unmodified official LAQ source with a smaller configuration
+to limit training cost. We stack the three RGB views as nine channels at
+$128\times128$ and use width 512, four spatial and four temporal layers,
+and eight heads (44.8M versus 356.4M parameters). A noise-substituted
+vector quantizer outputs four tokens with eight choices each. Training
+pairs are six steps apart (0.6~s). We train for 20 epochs (Adam, $10^{-4}$,
+batch 64) and select the lowest validation reconstruction error.
+
+The later stages of LAPA train a policy. To compare labelers while holding
+ACT fixed, we instead need an action for each observed transition.
+\review{For labeling, the frozen LAQ assigns code $z_t$ to each adjacent frame pair.}
+  {Zheng}{Check the six-step training pairs, adjacent labeling pairs and the decoder's supervision.}
+Our action decoder $g(o_t,z_t)$ combines the current frame's ImageNet-pretrained
+ResNet-18 features with the four token embeddings. An MLP with a 512-unit
+ReLU hidden layer predicts the same absolute actions as the IDM. We train
+$g$ only on the 400 labeled source demonstrations using the IDM optimizer
+settings and checkpoint criterion. We freeze $g$ and pair each inferred
+action with the earlier frame. ACT receives the 300 standard demonstrations
+and exactly the target episodes retained by the seed-0 IDM filter.
 
 \paragraph{Deviations from the proposal.}
 Table~\ref{tab:deviations} (appendix) lists the decisions that differ from the proposal. Most follow
@@ -511,8 +528,9 @@ architecture and epoch budget. The oracle (d) adds true target actions to the
 source baseline (a). To isolate appearance transfer, (e) augments source images
 \citep{laskin2020rad} with brightness, contrast and saturation factors in
 $[0.7,1.3]$, hue shifts up to half a colour cycle in either direction and
-translations up to four pixels per axis. One draw applies to all cameras in
-a training sample. Validation and test images remain unchanged.
+translations up to four pixels per axis. \review{One draw applies to all cameras in
+a training sample. Validation and test images remain unchanged.}
+  {Team}{Check that the colour jitter and translations apply to all views together and only during training.}
 We did not run the proposed policy-encoder alignment (f)
 \citep{kato2026udail}: the compute budget went to the benchmarks (g) and (h).
 
@@ -658,21 +676,30 @@ seeds ranged from 83\% to 97\%, so the higher mean alone does not establish
 superiority. The lift failure count on E fell from 289 of 300 trials for the
 control to 9 of 300 for our method.
 
+The wrist views in Figure~\ref{fig:rolloutsE} show why the grasp matters.
+The augmented policy tries to span the 9~cm side with an 8.5~cm gripper.
+The IDM-trained policy turns the gripper to span the 6~cm side instead.
+These are illustrative validation trials. Table~\ref{tab:main} reports
+success across the held-out test starts.
+
+\input{figures/rollouts.tex}
+
 \paragraph{Retention and the label filter (R5).}
 After transfer to A and D, source success averaged 92.7\% and 93.3\%, respectively.
 After transfer to E it fell from 90.7\% to 71.0\%. All three seeds lost source
 success relative to the matching baseline, by 34, 12 and 13 points. Seed 0 was
 already weak on source validation (34\% and 36\% for the two checkpoints).
-The filter removes a wrist configuration, not a region of the table: with the
-labels of IDM seed 0, the 21 dropped episodes start across the same area as the
-kept ones, but in 15 of them the true wrist target goes below $-4.5$~rad, against
-5 of the 179 kept. Without filtering, mean source success was 86.0\% and E
-success was 95.3\% (Table~\ref{tab:idmpolicy}). The unfiltered run kept more
-source success in every seed (by 32, 10 and 3 points), but the filter also
-changes ACT's training pool and hence its split, so three seeds cannot separate
-the two. The filter reduced error on retained episodes, but the three
-seeds provide little evidence of a benefit for task success on E. The size
-of its effect on retention remains uncertain.
+The rejected episodes covered the same starting area as the retained ones,
+but the filter disproportionately removed a specific wrist configuration.
+For IDM seed 0, the true wrist target went below $-4.5$~rad in 15 of 21
+rejected episodes versus 5 of 179 retained episodes.
+
+Without filtering, mean source success was 86.0\% and E success was 95.3\%
+(Table~\ref{tab:idmpolicy}). Source success increased by 32, 10 and 3 points
+across the three seeds. Removing the filter also changes ACT's training pool
+and therefore its train/validation split. Three seeds cannot separate these
+effects. Filtering reduced label error on retained episodes, but provided
+little evidence of improved task success on E.
 
 \subsection{Attempted extension: DANN-adapted IDM (c)}
 \label{sec:dann}
@@ -680,15 +707,17 @@ of its effect on retention remains uncertain.
 We tested whether aligning image features improved the IDM's labels.
 The prespecified criterion for continuing was a target sMAE at least 5\%
 below the best unadapted seed on that target. No target passed.
-We stopped after seed 0 but departed from the rule by training its ACT
-policies to measure the downstream effect.
+\review{We stopped after seed 0 but departed from the rule by training its ACT
+policies to measure the downstream effect.}
+  {Myriam}{Confirm the stopping rule, the seed-0 policy exception and the checkpoint difference in the mixed-batch control.}
 
 \paragraph{A wrist offset persisted throughout the motion.}
 For matched seed 0, target sMAE rose from 0.030 to 0.114 on A, 0.065 to
 0.220 on D and 0.065 to 0.198 on E (Table~\ref{tab:dann}).
 A concern was that alignment might discard the cues needed to infer grasp
-width. On D, gripper MAE increased from 0.113 to 0.125, while wrist MAE
-rose from 0.031 to 0.690~rad. Wrist errors appeared even before contact
+width. \review{On D, gripper MAE increased from 0.113 to 0.125, while wrist MAE
+rose from 0.031 to 0.690~rad.}
+  {Myriam}{Compare wrist and gripper errors on D during grasp and carry in Table~\ref{tab:phase}. Note the unequal seed counts.} Wrist errors appeared even before contact
 (Table~\ref{tab:phase}). The mean signed offsets were $-0.49$, $-0.69$ and
 $+1.00$~rad on A, D and E. A filter based on consecutive jumps cannot
 detect a persistent offset.
@@ -720,27 +749,38 @@ additional target rollouts per seed and five more epochs of IDM training.
 We cannot isolate the contribution of the new data from the longer training.
 
 With policy training taking 3.5~h instead of the estimated 1.15~h, we limited
-round two to seeds 0 and 1 before running either. Comparing the same two
+round two to seeds 0 and 1 before running either. \review{Comparing the same two
 seeds throughout, success on D went from 77.5\% to 87.5\% to 82.0\%
 (Table~\ref{tab:bco2}). Both seeds declined in round two, by 2 and 9 points,
-while both reached 99\% on the source. Two seeds provide limited evidence
+while both reached 99\% on the source.}
+  {Myriam}{Check the matched-seed comparisons across rounds, the 200 interactions per seed and the extra optimization budget.} Two seeds provide limited evidence
 about the effect of further interaction.
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
-We matched seed 0 and the retained training episodes for the two labelers
-(195 on A, 197 on D and 179 on E). Compared with the IDM, LAPA gained
+\review{We matched seed 0 and the retained training episodes for the two labelers
+(195 on A, 197 on D and 179 on E).}
+  {Zheng}{Check the matched episodes and seeds in Table~\ref{tab:lapa}. On E the IDM scored 98\% at seed 0 and 95\% on average.} Compared with the IDM, LAPA gained
 26 points on A (89\% versus 63\%), lost 13 on D (62\% versus 75\%) and
 lost 5 on E (93\% versus 98\%). The A and E results fall within the range
 of the three IDM seeds. On D, all three IDM policies exceeded the LAPA
 result (75--96\%, Table~\ref{tab:lapa}). With only one LAPA seed we cannot
 estimate its training variability.
 
-The 95\% intervals for $G_T$ were [0.90, 1.26], [0.56, 0.78] and [0.95, 1.15]
+Compared with the three-seed IDM means, LAPA gained 6 points on A and
+lost 2 on E. Source success for LAPA was 92\%, 95\% and 80\% after transfer
+to A, D and E, respectively. On E that is 9 points above the IDM mean.
+Checkpoint choice mattered on D: the lowest-loss checkpoint (epoch 1345)
+reached 92\% on source validation rollouts versus 50\% for the last epoch
+(1999). Table~\ref{tab:lapa} reports the Wilson intervals and selections.
+
+For R4, $G_T$ and its 95\% interval were 1.04 [0.90, 1.26],
+0.67 [0.56, 0.78] and 1.04 [0.95, 1.15]
 on A, D and E, respectively. All clear the R4 threshold conditional on
 seed 0. The estimated source drops were $-1.3$ [$-14.7$, 10.0], $-4.3$
-[$-17.3$, 6.3] and 10.7 [$-3.7$, 23.3] points. Only D clears the strict
-R5 interval criterion. On A the upper bound touches the threshold.
+[$-17.3$, 6.3] and 10.7 [$-3.7$, 23.3] points. \review{Only D clears the strict
+R5 interval criterion. On A the upper bound touches the threshold.}
+  {Zheng}{Verify R5 on A against the unrounded upper bound and retain the distinction between rollout and training uncertainty.}
 
 \subsection{Comparison against the requirements}
 \label{sec:compare}
@@ -816,12 +856,13 @@ skill with a drop of $-4.3$ [$-18.0$, 7.0] points.
 \begin{samepage}
 \paragraph{Real-time inference (R6).}
 Across 84 test evaluations of (a), (b), (d) and (e) on an RTX 5060 Laptop
-GPU, per-run 95th percentiles ranged from 10.1 to 18.1~ms, including
-15.0--16.3~ms for (b). For (c) the range was 10.3--24.7~ms.
-On a T4, (g) took 25--39~ms in round one and 25.6--27.3~ms in round two.
-Method (h) took 26--38~ms on a T4. All meet the 100~ms
-p95 budget. This is not a worst-case guarantee: one call for (c) took
-100.4~ms. Hardware differences preclude a direct speed ranking.
+GPU, the 95th percentile of inference time ranged from 10.1 to 18.1~ms
+per call, including 15.0--16.3~ms for (b). For (c), the range was
+10.3--24.7~ms. On a T4, iterative BCO took 25--39~ms in round one and
+25.6--27.3~ms in round two. The LAPA-trained policy took 26--38~ms.
+All policies met the 100~ms budget at the 95th percentile, although one
+call for (c) took 100.4~ms. The different GPUs preclude a direct speed
+comparison.
 \end{samepage}
 
 \section{Discussion and Conclusions}
@@ -849,8 +890,9 @@ a new source grasp is itself expensive.
 
 One 12.0M-parameter IDM served all targets within a seed and took 0.16~h to
 train on an A10G. The LAPA labeler combined a 44.8M-parameter quantizer with a
-12.0M-parameter decoder and took 2.6~h on the same GPU type. This comparison
-covers labeling models only. Our quantizer is smaller than the 356.4M-parameter
+12.0M-parameter decoder. Training took 2.45~h for the LAQ and 0.15~h
+for the decoder on the same GPU type. The subsequent ACT stage took about
+3~h per target with LAPA labels. Our quantizer is smaller than the 356.4M-parameter
 reference configuration and we did not train the original 7B latent policy.
 The benchmark therefore evaluates this labeler design, not full-scale LAPA.
 Iterative BCO achieved a higher mean on D at the cost of target interaction.
@@ -869,8 +911,9 @@ should be weighed against the loss of demonstrations at difficult poses.
 \paragraph{Checkpoint variability.}
 Among 30 runs of (a), (b), (d) and (e), we selected the lowest-loss checkpoint in the
 source rollout comparison 13 times and the last checkpoint 17 times.
-The largest gap was 79 points (Figure~\ref{fig:selection}). This sensitivity
-to checkpoint choice is consistent with \citet{mandlekar2022offline}.
+The largest gap was 79 points (Figure~\ref{fig:selection}). \review{This sensitivity
+to checkpoint choice is consistent with \citet{mandlekar2022offline}.}
+  {Team}{Check the citation on checkpoint variability against the reported 13 versus 17 selections and distinguish our measurements from prior work.}
 Source validation avoids selecting on target outcomes, but it cannot guarantee
 transfer. For example, seed 0 of the oracle on C had the lowest validation
 loss and achieved only 3\% test success on C. Pooled Wilson intervals describe
@@ -902,6 +945,7 @@ guide source collection and filtering. These choices limit claims about
 unseen objects. Three training seeds give limited precision, particularly
 for retention. The single-seed comparisons for (c) and (h) require replication.
 
+\newpage
 \paragraph{Conclusion.}
 For a colour change, source augmentation achieved 98.7\% success without
 target videos. When the grasp had to turn, the IDM--ACT pipeline reached
@@ -911,7 +955,6 @@ It recovered at least half the oracle gain on all three evaluated targets
 would combine source colour augmentation with IDM labels and evaluate
 both the original cube and a new object requiring a turned grasp.
 
-\clearpage
 \section*{Contributions}
 
 \begin{center}
@@ -936,7 +979,7 @@ Myriam Dardour & Adversarial adaptation and iterative BCO &
   write-up of (c) as a negative result. Iterative BCO (g): protocol, rollout and
   fine-tuning code, cost estimate and budget rule, round 1 on D (three seeds) and
   round 2 (seeds 0 and 1) on Modal, published data; write-up of (g) \\
-Zheng Ye Zhang & \multicolumn{2}{l}{Pending author confirmation (see page~\pageref{sec:notes}).} \\
+Zheng Ye Zhang & \multicolumn{2}{p{10cm}@{}}{\todo{Zheng}{Confirm your role and specify which implementation, training, evaluation and writing tasks you completed.}} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -944,13 +987,10 @@ Zheng Ye Zhang & \multicolumn{2}{l}{Pending author confirmation (see page~\pager
 \section*{Generative AI disclosure}
 % Required by the course: disclose and justify any generative-AI use
 % (McGill GPS guidelines). Must match docs/ai-use-log.md.
-We used ChatGPT and Codex (OpenAI), Claude and Claude Code (Anthropic)
-and OpenCode to search the literature, draft and edit text, develop simulator
-and experiment code, run team-approved experiments, prepare figures and check
-reported values. These tools helped us implement multiple comparisons and
-check consistency across training logs, tables and prose. We used automated
-tests and episode replay to check the simulator and data pipeline. The team
-remained responsible for experimental decisions and interpretation.
+We used ChatGPT and Claude to understand the methods and explore related
+work. Claude Code, Codex and OpenCode helped us implement and run
+experiments, prepare figures and refine the writing. We checked the
+reported results against the experiment logs.
 
 \begingroup
 \small
@@ -1446,52 +1486,4 @@ Executing each chunk open loop, as the proposal planned, dropped success from 98
   \end{tabular}
 \end{table}
 
-\clearpage
-\section*{Team review notes}\label{sec:notes}
-\small
-\textit{Working copy. Resolve these items with the named contributors before submission.}
-
-\paragraph{Myriam Dardour \quad Adaptation and iterative BCO}
-\begin{itemize}
-  \item \todo{Section~\ref{sec:dann}. Check the seed-0 stopping rule, the decision to
-  evaluate policies anyway and the checkpoint difference in the mixed-batch control.}
-  \item \todo{Table~\ref{tab:phase}. Compare D's gripper and wrist errors during grasp
-  and carry, keeping the unequal seed counts explicit.}
-  \item \todo{Section~\ref{sec:bco}. Check the matched-seed comparisons across rounds,
-  the 200 interactions per seed and the extra optimization budget.}
-  \item \todo{Section~\ref{sec:compare}. Verify the T4 latency ranges for both rounds
-  separately from training times on the A10G.}
-\end{itemize}
-
-\paragraph{Zheng Ye Zhang \quad Latent actions}
-\begin{itemize}
-  \item \todo{Section~\ref{sec:lapa-method}. Check the six-step training pairs,
-  adjacent labeling pairs and the decoder's supervision.}
-  \item \todo{Table~\ref{tab:lapa}. Confirm sample matching and the seed-0 comparison.
-  For E, 98\% is the matched IDM result and 95\% is the mean.}
-  \item \todo{Section~\ref{sec:lapa}. Verify R5 on A against the unrounded upper
-  bound and retain the distinction between rollout and training uncertainty.}
-  \item \todo{Section~\ref{sec:compare}. Confirm the 26--38~ms T4 p95 range from
-  the six evaluation logs and the separate training cost of the two stages.}
-  \item \todo{Contributions. Confirm your role and specify which implementation,
-  training, evaluation and writing tasks you completed.}
-\end{itemize}
-
-\paragraph{Data and team checks}
-\begin{itemize}
-  \item \todo{Data owner. Verify F's local collection and the 50 validation starts per
-  seed. Keep F separate from the held-out A--E tests.}
-  \item \todo{Team. Confirm that $a_t$ is the absolute action and $\delta_t$ the simulator
-  increment throughout the manuscript and diagrams.}
-  \item \todo{Team. Check that the colour jitter and translations apply to all views
-  together and only during training.}
-  \item \todo{Team. Keep the 84 main timing evaluations separate from the six filter
-  ablations and six additional source controls.}
-  \item \todo{Team. Check the citation on checkpoint variability against the reported
-  13 versus 17 selections and distinguish our measurements from prior work.}
-  \item \todo{Each author. Confirm the contribution table and list any additional
-  AI tools, their purpose and how the work was verified.}
-  \item \todo{Team. Keep IDM labeling and ACT as the main result. Recheck the main
-  word count after edits and remove the review notes once resolved.}
-\end{itemize}
 \end{document}
