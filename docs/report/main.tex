@@ -2,8 +2,7 @@
 % Length: ~5,000--8,000 words excluding references. The main report must be
 % self-contained; supplementary material only for details a grader may need.
 % C1--C11 below are the instructor's required elements; see docs/course-requirements.md.
-% Numbers come from the experiment records, run outputs and dataset manifests. Pending items
-% are marked with \todo and must stay visible until they are filled.
+% Numbers come from the experiment records, run outputs and dataset manifests.
 \documentclass{article}
 
 \PassOptionsToPackage{numbers,sort&compress}{natbib}
@@ -38,9 +37,6 @@
 \setlength{\@fpbot}{0pt plus 1fil}
 \makeatother
 
-\definecolor{reviewred}{HTML}{C41523}
-\newcommand{\todo}[2]{\textcolor{reviewred}{\small[\textbf{TODO (#1)} #2]}}
-\newcommand{\review}[3]{\textcolor{reviewred}{#1}\nobreak\hspace{.4em}\todo{#2}{#3}}
 
 \title{Learning to Manipulate a New Object\\from Action-Free Videos}
 
@@ -139,9 +135,8 @@ standard demonstrations and the target videos labeled by the IDM
 (Figure~\ref{fig:pipeline}). A separate control trains ACT directly on all
 400 cube demonstrations to test whether the extra source data alone
 explain the gain.
-\review{We use these controls to isolate when target videos improve
-manipulation beyond colour augmentation alone.}
-  {Team}{Keep IDM labeling and ACT central. Recheck the word count after edits and clear each note once resolved.}
+We compare ACT trained on IDM-labeled target videos and source demonstrations
+with ACT trained on colour-augmented source demonstrations alone.
 
 Source-only ACT (a) and colour augmentation (e) establish what the robot
 can learn without seeing the target. An oracle (d) receives the true target
@@ -564,9 +559,9 @@ architecture and epoch budget. The oracle (d) adds true target actions to the
 source baseline (a). To isolate appearance transfer, (e) augments source images
 \citep{laskin2020rad} with brightness, contrast and saturation factors in
 $[0.7,1.3]$, hue shifts up to half a colour cycle in either direction and
-translations up to four pixels per axis. \review{One draw applies to all cameras in
-a training sample. Validation and test images remain unchanged.}
-  {Team}{Check that the colour jitter and translations apply to all views together and only during training.}
+translations up to four pixels per axis. We apply the same colour jitter
+and translation to all three views of each training sample. We leave
+validation and test images unchanged.
 We used the remaining compute budget for the two benchmarks (g) and (h),
 so we did not run the proposed policy-encoder alignment (f)
 \citep{kato2026udail}.
@@ -1009,10 +1004,11 @@ changed the training split. We cannot tell which change mattered for
 retention.
 
 \paragraph{Checkpoint variability.}
-Neither the final checkpoint nor the one with the lowest validation loss
-consistently performed better in source rollouts (Figure~\ref{fig:selection}).
-\review{This sensitivity to checkpoint choice is consistent with \citet{mandlekar2022offline}.}
-  {Team}{Check the citation on checkpoint variability against the reported 13 versus 17 selections and distinguish our measurements from prior work.}
+In our 30 main runs, source validation rollouts selected the checkpoint
+with the lowest validation loss 13 times and the final checkpoint 17 times
+(Figure~\ref{fig:selection}). In a separate study, \citet[Section~4.5]{mandlekar2022offline}
+found that either choice could yield lower task success than the best
+checkpoint across all epochs.
 Selecting on the source can miss errors that matter more on the target.
 A 1~cm offset at closure fits within the cube's clearance but can put
 a finger on top of C (Appendix~\ref{sec:supp-oraclec}). Pooled Wilson
