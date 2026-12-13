@@ -1,0 +1,28 @@
+% Target E, validation start 900000, episode 000 in outputs/presentation/{e_E,b_E}.
+% At 10 Hz, take the wrist view at frame 18, then side views at 28, 42 and 63.
+\begin{figure}[H]
+  \centering
+  \definecolor{augRollout}{HTML}{B9420D}
+  \definecolor{idmRollout}{HTML}{6634AA}
+  \newcommand{\rolloutrow}[1]{%
+    \includegraphics[trim=24 0 24 72.34,clip,width=.19\linewidth]{figures/rollouts/#118.png}&%
+    \includegraphics[trim=18 36 18 26,clip,width=.19\linewidth]{figures/rollouts/#128.png}&%
+    \includegraphics[trim=18 36 18 26,clip,width=.19\linewidth]{figures/rollouts/#142.png}&%
+    \includegraphics[trim=18 36 18 26,clip,width=.19\linewidth]{figures/rollouts/#163.png}}
+  {\sffamily\footnotesize
+  \setlength{\tabcolsep}{1pt}
+  \begin{tabular}{@{}lcccc@{}}
+    & \textbf{Grasp} (1.8\,s) & \textbf{Lift} (2.8\,s) &
+      \textbf{Transfer} (4.2\,s) & \textbf{Placement} (6.3\,s) \\[3pt]
+    \raisebox{.95cm}{\shortstack[l]{\color{augRollout}\textbf{(e) Augmentation}\\[3pt]Missed grasp}}
+      & \rolloutrow{e_E} \\
+    \raisebox{.95cm}{\shortstack[l]{\color{idmRollout}\textbf{(b) IDM + ACT}\\[3pt]Successful pick\\and placement}}
+      & \rolloutrow{b_E}
+  \end{tabular}\par}
+  \caption{Two synchronized validation rollouts on E from the same initial pose
+  (seed 900,000). The wrist view shows the grasp orientation. The side views
+  show the augmented policy (training seed 2) missing the block and the IDM-trained
+  policy (training seed 1) lifting and placing it inside the goal.
+  Times are measured from episode start.}
+  \label{fig:rolloutsE}
+\end{figure}

@@ -34,8 +34,8 @@ IDM_TARGETS = ("A", "D", "E")  # (b) is not run on B and C: no usable gap
 METHODS = (  # label, colour, run directory per test object (None: not run)
     ("(a) Source only", BLUE, lambda o: "act_deterministic"),
     ("(e) Augmentation", ORANGE, lambda o: "act_augment"),
-    ("(b) Unadapted IDM for that target", PURPLE, lambda o: f"act_idm_{o}"),
-    ("(d) Oracle for that target", AQUA, lambda o: f"act_oracle_{o}"),
+    ("(b) IDM labeler (ours)", PURPLE, lambda o: f"act_idm_{o}"),
+    ("(d) Oracle", AQUA, lambda o: f"act_oracle_{o}"),
 )
 plt.rcParams.update(
     {"font.size": 8, "axes.edgecolor": MUTED, "axes.labelcolor": INK, "text.color": INK,
@@ -58,22 +58,23 @@ def test(run: str, obj: str) -> list[float]:
 
 def results() -> None:
     fig, ax = plt.subplots(figsize=(6.6, 2.6))
-    width = 0.21
+    width = 0.225
     for m, (label, colour, run) in enumerate(METHODS):
         for i, obj in enumerate(OBJECTS):
             v = test(run(obj), obj) if obj != "source" or m < 2 else []
             if not v:
                 continue
-            x = i + (m - 1.5) * width
+            x = i + (m - (0.5 if obj == "source" else 1.5)) * width
             ax.bar(x, np.mean(v), width - 0.03, color=colour, label=label if i == 1 else None)
             ax.errorbar(x, np.mean(v), np.std(v, ddof=1), color=INK, lw=0.8, capsize=1.5)
             ax.scatter([x] * 3, v, s=5, color="white", edgecolor=INK, lw=0.5, zorder=3)
             top = max(max(v), np.mean(v) + np.std(v, ddof=1))
-            ax.text(x, top + 2, f"{np.mean(v):.0f}", ha="center", va="bottom", fontsize=6)
+            label_value = f"{np.mean(v):.1f}".removesuffix(".0")
+            ax.text(x, top + 2, label_value, ha="center", va="bottom", fontsize=6)
     names = ["Source\n(red cube)", "A\n(blue cube)", "B\n(red 9x6x6)", "C\n(red 9x7x6)",
              "D\n(blue 9x7x6)", "E\n(red 6x9x6)"]  # fmt: skip
     ax.set_xticks(range(len(OBJECTS)), names)
-    ax.set_ylim(0, 116)
+    ax.set_ylim(-2, 116)
     ax.set_yticks(range(0, 101, 25))
     ax.set_ylabel("Test success (%)")
     ax.grid(axis="y", color=GRID, lw=0.6)

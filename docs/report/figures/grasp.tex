@@ -1,0 +1,20 @@
+\begin{figure}[t]
+\centering
+\definecolor{jaw}{HTML}{233D53}
+\definecolor{brick}{HTML}{B6433E}
+\begin{tikzpicture}[x=0.189cm,y=0.189cm,font=\sffamily\small,text=jaw,>=Stealth]
+\foreach \x/\title in {0/{B: standard grasp},23/{E: same grasp fails},46/{E: gripper turned $90^\circ$}}{
+\node[font=\sffamily\bfseries\small] at (\x,7.6) {\title};}
+\foreach \x/\a/\b in {0/4.5/3,23/3/4.5,46/3/4.5}{
+\fill[brick!13,draw=brick,rounded corners=1pt] (\x-\a,-\b) rectangle (\x+\a,\b);}
+\foreach \y in {-1,1}{
+\fill[jaw] (-2,\y*4.25) rectangle (2,\y*5.35);
+\draw[brick,densely dashed,thick] (21,\y*4.25) rectangle (25,\y*5.35);
+\fill[jaw] (46+\y*4.25,-2) rectangle (46+\y*5.35,2);}
+\foreach \x/\n/\b in {0/6/3,23/9/4.5}{
+\draw[<->,jaw] (\x,-\b) -- (\x,\b) node[midway,fill=brick!13,inner sep=1pt]{\n\,cm};}
+\draw[<->,jaw] (43,0) -- (49,0) node[midway,fill=brick!13,inner sep=1pt]{6\,cm};
+\end{tikzpicture}
+\caption{Top view of the same block in two orientations. The gripper opens to 8.5~cm, so it cannot span the 9~cm side of E. Turning the gripper restores the 6~cm grasp.}
+\label{fig:targetE}
+\end{figure}
