@@ -458,8 +458,7 @@ The preceding IDM trains for five more epochs on the 400 source demonstrations
 and all rollouts to date (AdamW, cosine decay from $10^{-4}$). We select
 the lowest validation sMAE across both sources of data, relabel D's videos
 and train $\pi_r$ from scratch with the same filter and ACT procedure.
-These interactions relax the video-only setting (R1). No target expert
-commands enter training.
+These interactions relax the video-only setting (R1). The expert's true actions on D are never used for training.
 
 \paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
 LAPA \citep{ye2025lapa} first learns a latent action quantizer (LAQ)
@@ -809,30 +808,22 @@ link individual missed grasps to the offset.
 
 \subsection{Benchmark: iterative BCO (g)}
 \label{sec:bco}
-One round of interaction on D improved mean success by 5.7 percentage
-points. The entire gain came from the weakest seed, which improved
-by 20 points (Table~\ref{tab:bco}). Each policy collected 200 rollouts
+One round of interaction on D raised mean success from 83.7\% to 89.3\%.
+The entire gain came from the weakest seed, which rose from 75\% to 95\%.
+The other two went from 80\% to 80\% and from 96\% to 93\%
+(Table~\ref{tab:bco}). Each policy collected 200 rollouts
 on D and we trained the IDM for five more epochs. We cannot tell how
 much of the gain came from the new experience and how much came from
-the extra training. We also did not measure whether the new IDM
-estimated the gripper opening more accurately.
+the extra training. 
 
 Policy training took about three times as long as we had budgeted,
 so we restricted the second round to seeds 0 and 1 before running either.
 On these two seeds, mean success on D went from 77.5\% for (b) to 87.5\%
-after round one and 82.0\% after round two (Table~\ref{tab:bco2}). Both
-policies lost ground in the second round, by 2 and 9 points, although both
-placed the source cube in 99\% of trials. The round-two IDM had received 200 more
-rollouts per seed and another five epochs of training.
+after round one and 82.0\% after round two (Table~\ref{tab:bco2}). Both 
+policies lost ground in the second round, from 95\% to 93\% and from
+80\% to 71\%, although both placed the source cube in 99\% of trials. 
+The round-two IDM had received 200 more rollouts per seed and another five epochs of training.
 With just two runs we cannot tell whether more interaction generally helps.
-
-\paragraph{Transfer and retention.}
-After round one, the policies reached 89.3\% on D, against 83.7\% for (b)
-and 92.7\% for the oracle (Table~\ref{tab:main}). This recovers 0.96 of the
-oracle's gain (R4), and source success was 97.0\%, above the baseline's
-90.7\% (R5). After round two the recovered gain was 0.88
-(Table~\ref{tab:r4}). These are point estimates on one object, and unlike
-(b), BCO had to practise on the target.
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
