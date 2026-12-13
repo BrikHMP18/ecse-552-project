@@ -21,6 +21,13 @@
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
+% Method colours match scripts/make_report_figures.py.
+\definecolor{srcC}{HTML}{2A78D6}
+\definecolor{tgtC}{HTML}{526779}
+\definecolor{idmC}{HTML}{7C4DBD}
+\definecolor{augC}{HTML}{EB6834}
+\definecolor{dannC}{HTML}{E87BA4}
+\definecolor{actC}{HTML}{292F36}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
 % Pack floats: fewer half-empty pages and float-only pages with large gaps.
@@ -52,24 +59,26 @@
 \raggedbottom
 
 \begin{abstract}
-  Changing a cube's colour leaves the grasp unchanged. Rotating a
-  rectangular block can put its long side across the gripper, forcing
-  the robot to turn its wrist. We study whether a robot can learn when
-  to make this turn from videos without motor commands. In a simulated
-  pick-and-place task in OCBench, we train an inverse dynamics model
-  (IDM) on demonstrations of a red cube with and without the wrist
-  turn. The IDM estimates the command between consecutive frames of
-  each new object's videos. We then train an image-only Action Chunking
-  with Transformers (ACT) policy on the labeled videos and the cube
-  demonstrations without the turn. When only the colour
-  changes, augmenting the source images is enough. The videos help on
-  a wider block and make the largest difference when the wrist must turn.
-  On that block, our policy succeeds in 95\% of trials across three
-  training seeds, compared with 2.3\% for ACT trained directly on both
-  sets of cube demonstrations. The videos show the policy when to use
-  a grasp the IDM has already seen. Success on the original cube falls
-  by about 20 percentage points relative to ACT trained on the standard
-  cube demonstrations alone.
+  Generalizing a manipulation policy to new objects requires distinguishing
+  changes in appearance from those that call for a different grasp.
+  Changing a cube's colour preserves the grasp, whereas rotating a rectangular
+  block can place its long side across the gripper and force the robot to
+  turn its wrist. We study whether a robot can learn when to make this turn
+  from videos without motor commands. In a simulated
+  pick-and-place task in OCBench, we train an inverse dynamics model (IDM)
+  on demonstrations of a red cube with and without the wrist turn. The IDM
+  infers motor commands from consecutive frames of each new object's videos.
+  We then train an image-only Action Chunking with Transformers (ACT)
+  policy on the labeled videos and only those cube demonstrations that
+  omit the turn. Source image augmentation suffices when only colour changes.
+  Target videos improve performance on a wider block and yield the largest
+  gain when the grasp requires a wrist turn. On this block, our policy
+  achieves 95\% success across three training seeds, compared with 2.3\%
+  for ACT trained directly on both sets of cube demonstrations. These
+  results suggest that target videos teach ACT when to apply a grasp
+  already familiar to the IDM. This transfer comes at a cost of about
+  20 percentage points in success on the original cube relative to ACT
+  trained on standard cube demonstrations alone.
 \end{abstract}
 
 \section{Introduction}
@@ -80,17 +89,17 @@
 
 \paragraph{Application and motivation.}
 A warehouse robot may encounter a familiar item in new packaging or
-lying on a different side. In either case, an operator could demonstrate
-how to pick it up. What can the robot learn from a recording of the
-demonstration if the operator's commands are missing?
+resting on a different side. An operator can demonstrate how to pick up
+the item in either case, but a video recording may omit the motor
+commands. We ask what the robot can learn from such a recording.
 
 Visuomotor policies such as ACT \citep{zhao2023act} and Diffusion Policy
 \citep{chi2023diffusionpolicy} learn from images paired with motor commands.
-Collecting these pairs by teleoperation is costly. For the DROID
-dataset, 50 people collected teleoperated demonstrations over a year
-\citep{khazatsky2024droid}. Existing recordings and generated videos
-\citep{jang2025dreamgen} can show how to complete a task even when the
-commands are unavailable.
+Collecting paired data through teleoperation can be costly. For example,
+the DROID dataset required a year of teleoperated demonstrations from
+50 people \citep{khazatsky2024droid}. Existing recordings and generated
+videos \citep{jang2025dreamgen} offer a potential source of demonstrations
+even when the underlying commands are unavailable.
 
 We study this problem in OCBench \citep{ocbench2026}, built on MuJoCo
 \citep{todorov2012mujoco}. A simulated UR5e arm with a Robotiq gripper must
@@ -100,16 +109,16 @@ each new object. Withholding its commands lets us train from video and
 later check the inferred actions against the commands that produced it.
 
 \paragraph{Related work.}
-Behavioral cloning from observation (BCO) \citep{torabi2018bco} trains an
-inverse dynamics model (IDM) to infer actions from observed transitions.
-A policy then learns to imitate the inferred actions. Iterative BCO uses
-the policy's own experience to refine the IDM. VPT \citep{baker2022vpt}
-applied inverse dynamics to internet videos and DreamGen
-\citep{jang2025dreamgen} to generated videos. \citet{kim2023givinghand}
-trained an IDM on robot play and applied it to human eye-in-hand videos.
-An IDM can learn from relatively few labeled transitions
-\citep{morin2026idmssil}. Here we ask whether those labels still suffice
-when the robot must grasp a different object.
+Behavioral cloning from observation (BCO) \citep{torabi2018bco} uses an
+inverse dynamics model (IDM) to infer actions from observed transitions
+and trains a policy to imitate those actions. Iterative BCO refines the
+IDM using the policy's own experience. VPT \citep{baker2022vpt} and DreamGen
+\citep{jang2025dreamgen} applied inverse dynamics to internet videos and
+generated videos, respectively. \citet{kim2023givinghand} trained an IDM
+on robot play and applied it to human eye-in-hand videos. Although an IDM
+can learn from relatively few labeled transitions \citep{morin2026idmssil},
+it remains unclear whether those labels suffice when the robot must grasp
+a different object.
 
 If only appearance changes, image augmentation \citep{laskin2020rad}
 may suffice. When the motion changes, an alternative is to learn a
@@ -219,7 +228,7 @@ geometry can also alter the required actions, as in the wrist turn on E.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\linewidth]{figures/scene_objects.png}
+  \input{figures/scene.tex}
   \caption{Source and targets A--E from the same seed, seen by the front, side and
   wrist cameras. Solid frame: the source, with labeled demonstrations; dashed frames: the
   targets A--E, videos only. Yellow boxes mark the object; the gray square is the goal.}
@@ -349,13 +358,13 @@ a local RTX 5060 Laptop GPU or a T4 on Modal. We used Weights
 \subsection{Designed solution and implementation}
 \label{sec:solution}
 % C6.
-We train one IDM per seed on the source demonstrations and freeze its weights.
-The same model then labels the videos of each new object. It can use the
-next frame to infer how the robot moved, but a policy acting on the robot
-has only the current view. We therefore pair each inferred command with the
-earlier frame. After filtering the labels, we train a separate ACT policy
-from scratch for each target. Only ACT runs at deployment
-(Figure~\ref{fig:pipeline}).
+For each training seed, we train a single IDM on the source demonstrations,
+freeze its weights and use it to label videos of every target object.
+The IDM observes the effect of each command in the next frame, whereas
+the deployed policy must choose an action from the current view alone.
+We therefore pair each inferred command with the earlier frame. After
+filtering the labels, we train a separate ACT policy from scratch for
+each target. Only ACT runs at deployment (Figure~\ref{fig:pipeline}).
 
 \begin{figure}[t]
   \centering
@@ -477,19 +486,18 @@ for labeling. We train for 20 epochs using Adam (learning rate \(10^{-4}\),
 batch size 64) and select the checkpoint with the lowest validation
 reconstruction error.
 
-The later stages of LAPA train a policy. To compare labelers while holding
-ACT fixed, we replace the original method's latent action pretraining and
-action fine-tuning stages with our own extension, a smaller model \(g\)
-that predicts robot actions. We train a decoder \(g(o_t, z_t)\) to predict
-the same absolute action targets as the IDM. The decoder consists of an
-ImageNet-pretrained ResNet-18 and an MLP prediction head with a single
+To compare labelers while keeping ACT fixed, we replace the policy training
+stages of LAPA (latent action pretraining and action fine-tuning) with
+a smaller action decoder of our own design. The decoder \(g(o_t, z_t)\)
+predicts the same absolute robot actions as the IDM.
+It combines an ImageNet-pretrained ResNet-18 with an MLP prediction head with a single
 512-unit hidden layer and a ReLU activation. We train \(g\) only on the
 400 labeled source demonstrations, using the same optimizer settings and
 checkpoint selection criterion as the IDM. After training, we freeze \(g\)
 and pair each inferred action with the earlier frame \(o_t\) to generate
 training data for ACT. We train ACT on the 300 standard demonstrations and
- the exact set of target episodes retained by the seed-0 IDM filter. The 
- LAPA-style labeler infers the action labels for these target episodes.
+exactly the target episodes retained by the seed-0 IDM filter, using the
+LAPA-style labeler to infer the actions for those episodes.
 
 \paragraph{Deviations from the proposal.}
 Our first implementation of ACT succeeded in fewer than half of the source
@@ -619,15 +627,15 @@ validation trials, below the 80\% threshold for keeping that budget.
 We therefore used 300 source demonstrations for every main policy.
 The labelers also saw 100 demonstrations with a turned grasp. To test
 whether those demonstrations alone explained transfer, we gave all 400
-directly to a separate ACT policy (Section~\ref{sec:targetE})
+directly to a separate ACT policy (Section~\ref{sec:targetE}).
 
 \subsection{Source-only baseline (a)}
-The baseline placed the red cube in about nine out of ten trials.
-It often managed the red blocks B and C with the same grasp, but never
-placed E, the block that required a turn (Table~\ref{tab:baseline}).
-Changing the colour alone was enough to disrupt the grasp. Across the
-two blue objects A and D, the policy succeeded just once in 600 trials.
-In 596 of the 599 failures it never lifted the object to the lift threshold.
+The source-only policy placed the red cube in about nine out of ten
+trials and often transferred the same grasp to the red blocks B and C.
+It never placed E, which required a wrist turn (Table~\ref{tab:baseline}).
+Even a change in colour alone disrupted the grasp. Across the two blue
+objects A and D, the policy succeeded only once in 600 trials and failed
+to reach the lift threshold in 596 of the 599 unsuccessful trials.
 
 \subsection{Oracle (d)}
 When we supplied the missing commands, the oracle succeeded in roughly
@@ -770,12 +778,12 @@ but we found little evidence that it improved task success on E.
 
 \subsection{Attempted extension: DANN-adapted IDM (c)}
 \label{sec:dann}
-Training with DANN increased label error on every target. To continue
-training further seeds, we had required a reduction in target sMAE of at
-least 5\% relative to the best unadapted seed on each target.
-No target met this threshold, so we trained no further DANN seeds. The rule
-also said not to train policies in that case. We made one exception, training
-ACT on the seed-0 labels to measure the effect on task success.
+DANN increased label error on every target. Our stopping rule required
+at least a 5\% reduction in target sMAE relative to the best unadapted
+seed on each target before training additional seeds or downstream
+policies. No target met this threshold, so we trained no further DANN seeds.
+We made one exception to the rule by training ACT on the seed-0 labels
+to measure the effect on task success.
 
 \paragraph{A wrist offset persisted throughout the motion.}
 At seed 0, target sMAE was three to four times higher with DANN than
@@ -806,14 +814,14 @@ link individual missed grasps to the offset.
 
 \subsection{Benchmark: iterative BCO (g)}
 \label{sec:bco}
-One round of interaction on D raised mean success from 83.7\% to 89.3\%.
-The entire gain came from the weakest seed, which rose from 75\% to 95\%.
-The other two went from 80\% to 80\% and from 96\% to 93\%
-(Table~\ref{tab:bco}). Each policy collected 200 rollouts
-on D and we trained the IDM for five more epochs. We cannot tell how
-much of the gain came from the new experience and how much came from
-the extra training. We also did not measure whether the new IDM
-estimated the gripper opening more accurately.
+One round of interaction on D raised mean success from 83.7\% to 89.3\%
+(Table~\ref{tab:bco}). The weakest seed accounted for the entire gain,
+improving from 75\% to 95\%. Success remained at 80\% for one of the other
+seeds and fell from 96\% to 93\% for the third. Because each policy
+collected 200 rollouts on D and we trained the IDM for five additional
+epochs, we cannot separate the effects of new experience and additional
+training. We did not measure whether the updated IDM estimated gripper
+opening more accurately.
 
 Policy training took about three times as long as we had budgeted,
 so we restricted the second round to seeds 0 and 1 before running either.
@@ -834,20 +842,17 @@ oracle's gain (R4), and source success was 97.0\%, above the baseline's
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
-We compared the two labelers (IDM and LAPA) at seed~0 by training ACT on
-exactly the same target videos under both methods. On the blue cube, LAPA
-outperformed the IDM by 26 percentage points, achieving a success rate of
-89\% compared with 63\% for the IDM. However, seed~0 was also the IDM's
-weakest run on the blue cube. When compared with the IDM's mean success
-rate across all three seeds, LAPA's lead narrowed to six percentage points.
-On object~E, the two labelers achieved similar success rates, with 93\% for
-LAPA and 98\% for the IDM. Object~D was the only object on which LAPA
-scored below all three IDM runs, achieving 62\% compared with 75\%, 80\%,
-and 96\% for the IDM (Table~\ref{tab:lapa}).
+We compared IDM and LAPA labels by training ACT on identical target videos
+at seed~0 (Table~\ref{tab:lapa}). On the blue cube, LAPA achieved 89\%
+success compared with 63\% for the IDM, a difference of 26 percentage
+points. Seed~0 was the IDM's weakest run on this object, and the gap
+narrowed to six points when we compared LAPA with the three-seed IDM mean.
+On E, the two labelers yielded similar success rates (93\% for LAPA and
+98\% for the IDM). Only on D did LAPA score below all three IDM runs
+(62\% versus 75\%, 80\% and 96\%).
 
-
-\paragraph{R4, R5, R6 \& Training Cost}
-Against the constraints, the fraction of the oracle's gain recovered is
+\paragraph{Transfer, retention and training cost (R4, R5 and R6).}
+The estimated fraction of the oracle's gain recovered by LAPA was
 $G_T = 1.04$ [0.90, 1.26] on A, 0.67 [0.56, 0.78] on D and 1.04
 [0.95, 1.15] on E (Tables~\ref{tab:r4} and~\ref{tab:intervals}). R4 is
 met on all three targets, since every lower bound exceeds 0.5. For R5,
@@ -966,14 +971,14 @@ On D, the wider block also changed how far the fingers could close.
 The videos showed the gripper handling that width, and the policy trained
 with IDM labels failed less often before lifting the block.
 
-E helps explain what the source demonstrations and target videos each
-contribute. Adding turned grasps of the cube improved the IDM's estimates
-of wrist motion. A policy trained directly on the same demonstrations
-still rarely succeeded on E. The videos showed the turn together with the
-block orientation that called for it. This suggests that ACT learned
-when to use a familiar motion. We trained no policy with labels from
-an IDM that had never seen the turn, so we cannot say whether those
-labels would have sufficed.
+The results on E clarify the roles of source demonstrations and target
+videos. Adding turned grasps of the cube improved the IDM's estimates of
+wrist motion, yet ACT rarely succeeded on E when trained directly on the
+same demonstrations. The target videos paired the wrist turn with the
+block orientation that required it, suggesting that ACT learned when to
+apply a familiar motion. We did not train a policy with labels from an IDM
+that had never seen the turn, so whether those labels would have sufficed
+remains an open question.
 
 \paragraph{What did the design cost?}
 Our method needs only videos of the new object for training (R1).
@@ -982,12 +987,12 @@ Labeling them offline lets the same image-only ACT policy run at
 but the extra 100 turned grasps for the IDM exceeded the original
 total label budget (R2).
 
-We needed only one IDM per training seed to label all three objects.
-It took about ten minutes to train on an A10G. Training the LAPA
-quantizer and action decoder took about two and a half hours on the
-same GPU type, before training ACT. This comparison applies to our
-smaller quantizer and decoder (Section~\ref{sec:lapa-method}). We did
-not train the original seven-billion-parameter latent policy.
+Training one IDM per seed to label all three objects took about ten
+minutes on an A10G. On the same GPU type, training the LAPA quantizer
+and action decoder took about two and a half hours before ACT training.
+This comparison applies to our smaller quantizer and decoder
+(Section~\ref{sec:lapa-method}). We did not train the original
+seven-billion-parameter latent policy.
 
 Iterative BCO needed access to D for practice. Only one seed improved
 in the first round and neither of the two we retested improved in the second.
@@ -1023,6 +1028,10 @@ representation and demonstrations together, so we cannot attribute the
 improvement to any one change. Training the IDM with DANN also worsened the
 labels in the single seed tested. The wrist offset appeared before the
 fingers closed, so loss of grasp-width cues alone is unlikely to explain it.
+An ADDA-style alternative \citep{tzeng2017adda} would freeze the source IDM
+encoder and train a separate target encoder on action-free videos. We did
+not test it. Augmentation already reached 98.7\% on A, and feature alignment
+could obscure grasp-width or wrist-angle cues on D and E.
 
 \paragraph{Limits of generalization.}
 Our simulator fixed the cameras, initial arm pose and object yaw.
@@ -1041,7 +1050,7 @@ infer about other objects. Three training seeds leave considerable
 uncertainty about retention. The DANN and LAPA comparisons each rely on
 one seed and need replication.
 
-\paragraph{What the label errors reveal about the IDM?}
+\paragraph{What do the label errors reveal about the IDM?}
 The error patterns in Table~\ref{tab:phase-components} suggest that the
 IDM reliably recovers familiar motions but struggles when interacting
 with a new object requires changes to specific action components.
@@ -1057,15 +1066,14 @@ transitions, whereas ACT must learn from the demonstrations when to
 execute those commands without observing their consequences beforehand.
 
 \paragraph{Conclusion.}
-Colour augmentation was enough for a blue cube. The videos helped
-most when the robot had to choose a different grasp. The IDM had seen
-the wrist turn on the cube, and the videos showed ACT when to use
-it on the block. The IDM policy recovered at least
-half the oracle's gain on A, D and E (R4). We established retention
-only on A and D (R5). We would next add colour augmentation to
-training with IDM labels on E and test whether the policy can place
-both the blue block F and the original cube.
-
+Colour augmentation sufficed for the blue cube, while target videos
+provided the largest gain when the robot had to change its grasp.
+The IDM learned the wrist turn from cube demonstrations, and the block
+videos showed ACT when to use it. The resulting policy recovered at least
+half of the oracle's gain on A, D and E (R4), although we established
+source retention only on A and D (R5). A natural next experiment is to
+combine colour augmentation with IDM labels on E and test whether the
+policy can place both the blue block F and the original cube.
 \section*{Contributions}
 
 \begin{center}
@@ -1111,7 +1119,7 @@ reported results against the experiment logs.
 
 \begingroup
 \small
-\setlength{\bibsep}{3pt}
+\setlength{\bibsep}{2pt}
 \bibliographystyle{unsrtnat}
 \bibliography{../references}
 \endgroup

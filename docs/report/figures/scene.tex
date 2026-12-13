@@ -1,0 +1,13 @@
+% Reuse the six camera strips from the original composite (viewport in bp).
+\begin{tikzpicture}
+  \newcommand{\scenePanel}[5]{%
+    \node[draw=#1, #2, line width=.8pt, inner sep=2pt, align=left,
+          font=\sffamily\scriptsize\bfseries, text=#1!80!black] at #3
+      {#4\\[2pt]\includegraphics[viewport=#5,clip,width=.475\linewidth]{figures/scene_objects.png}};}
+  \scenePanel{srcC}{solid}{(0,0)}{Source: red 6$\times$6$\times$6 cm cube}{38 902 1062 1238}
+  \scenePanel{tgtC}{dashed}{(7,0)}{A: blue 6$\times$6$\times$6 cm cube (appearance)}{1114 902 2138 1238}
+  \scenePanel{tgtC}{dashed}{(0,-2.85)}{B: red 9$\times$6$\times$6 cm block (geometry)}{38 470 1062 806}
+  \scenePanel{tgtC}{dashed}{(7,-2.85)}{C: red 9$\times$7$\times$6 cm block (geometry, grasp width)}{1114 470 2138 806}
+  \scenePanel{tgtC}{dashed}{(0,-5.7)}{D: blue 9$\times$7$\times$6 cm block (colour, shape, grasp width)}{38 38 1062 374}
+  \scenePanel{tgtC}{dashed}{(7,-5.7)}{E: red 6$\times$9$\times$6 cm block (behaviour, turned grasp)}{1114 38 2138 374}
+\end{tikzpicture}

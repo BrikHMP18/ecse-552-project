@@ -28,6 +28,7 @@ BLUE, ORANGE, PURPLE, MAGENTA, AQUA, INK, MUTED, GRID = (
     "#6b6a64",
     "#e4e3dd",
 )
+TARGET = "#526779"
 OBJECTS = ("source", "A", "B", "C", "D", "E")
 ORACLES = ("A", "B", "C", "D", "E")
 IDM_TARGETS = ("A", "D", "E")  # (b) is not run on B and C: no usable gap
@@ -84,12 +85,12 @@ def results() -> None:
 
 
 def selection() -> None:
-    runs = [("(a)", "act_deterministic"), ("(e)", "act_augment")]
-    runs += [(f"(d) {t}", f"act_oracle_{t}") for t in ORACLES]
-    runs += [(f"(b) {t}", f"act_idm_{t}") for t in IDM_TARGETS]
+    runs = [("(a)", "act_deterministic", BLUE), ("(e)", "act_augment", ORANGE)]
+    runs += [(f"(d) {t}", f"act_oracle_{t}", AQUA) for t in ORACLES]
+    runs += [(f"(b) {t}", f"act_idm_{t}", PURPLE) for t in IDM_TARGETS]
     fig, ax = plt.subplots(figsize=(6.6, 2.2))
     x, ticks = 0, []
-    for name, run in runs:
+    for name, run, colour in runs:
         start = x
         for d in seeds(run):
             f = d / "selection.json"
@@ -98,23 +99,8 @@ def selection() -> None:
             s = json.loads(f.read_text())["validation_success"]
             best, last = 100 * s["best"], 100 * s["last"]
             ax.plot([x, x], [best, last], color=GRID, lw=2, zorder=1)
-            ax.scatter(
-                x,
-                best,
-                s=16,
-                color=BLUE,
-                zorder=2,
-                label="Lowest validation loss" if x == 0 else None,
-            )
-            ax.scatter(
-                x,
-                last,
-                s=16,
-                color=ORANGE,
-                marker="s",
-                zorder=2,
-                label="Last epoch" if x == 0 else None,
-            )
+            ax.scatter(x, best, s=12, color=colour, zorder=3)
+            ax.scatter(x, last, s=29, facecolors="none", edgecolors=colour, marker="s", zorder=2)
             x += 1
         if x > start:
             ticks.append(((start + x - 1) / 2, name))
@@ -125,6 +111,8 @@ def selection() -> None:
     ax.set_ylabel("Source validation\nsuccess (%)")
     ax.grid(axis="y", color=GRID, lw=0.6)
     ax.set_axisbelow(True)
+    ax.scatter([], [], s=12, color=INK, label="Lowest validation loss")
+    ax.scatter([], [], s=29, facecolors="none", edgecolors=INK, marker="s", label="Last epoch")
     ax.legend(frameon=False, ncols=2, loc="upper center", bbox_to_anchor=(0.5, 1.22))
     fig.savefig(OUT / "selection.png")
 
@@ -164,8 +152,8 @@ def curves() -> None:
 def wrist() -> None:
     sets = [("Source, 300 demonstrations", "source-deterministic-n300-seed0", BLUE),
             ("Source with turned grasp, 100 demonstrations (IDM only)",
-             "source-turned-n100-seed600000", ORANGE),
-            ("Target E, 200 videos", "E-deterministic-n200-seed500000", AQUA)]  # fmt: skip
+             "source-turned-n100-seed600000", BLUE),
+            ("Target E, 200 videos", "E-deterministic-n200-seed500000", TARGET)]  # fmt: skip
     fig, axes = plt.subplots(3, 1, figsize=(6.6, 2.8), sharex=True)
     bins = np.arange(-6.4, 3.41, 0.2)
     for ax, (name, folder, colour) in zip(axes, sets):
