@@ -772,7 +772,7 @@ but we found little evidence that it improved task success on E.
 
 \subsection{Attempted extension: DANN-adapted IDM (c)}
 \label{sec:dann}
-Feature alignment increased label error on every target. To continue
+Training with DANN increased label error on every target. To continue
 training further seeds, we had required a reduction in target sMAE of at
 least 5\% relative to the best unadapted seed on each target.
 No target met this threshold, so we trained no further DANN seeds. The rule
@@ -825,6 +825,14 @@ policies lost ground in the second round, from 95\% to 93\% and from
 80\% to 71\%, although both placed the source cube in 99\% of trials. 
 The round-two IDM had received 200 more rollouts per seed and another five epochs of training.
 With just two runs we cannot tell whether more interaction generally helps.
+
+\paragraph{Transfer and retention.}
+After round one, the policies reached 89.3\% on D, against 83.7\% for (b)
+and 92.7\% for the oracle (Table~\ref{tab:main}). This recovers 0.96 of the
+oracle's gain (R4), and source success was 97.0\%, above the baseline's
+90.7\% (R5). After round two the recovered gain was 0.88
+(Table~\ref{tab:r4}). These are point estimates on one object, and unlike
+(b), BCO had to practise on the target.
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
