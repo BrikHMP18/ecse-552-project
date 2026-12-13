@@ -826,6 +826,14 @@ placed the source cube in 99\% of trials. The round-two IDM had received 200 mor
 rollouts per seed and another five epochs of training.
 With just two runs we cannot tell whether more interaction generally helps.
 
+\paragraph{Transfer and retention.}
+After round one, the policies reached 89.3\% on D, against 83.7\% for (b)
+and 92.7\% for the oracle (Table~\ref{tab:main}). This recovers 0.96 of the
+oracle's gain (R4), and source success was 97.0\%, above the baseline's
+90.7\% (R5). After round two the recovered gain was 0.88
+(Table~\ref{tab:r4}). These are point estimates on one object, and unlike
+(b), BCO had to practise on the target.
+
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
 We compared the two labelers (IDM and LAPA) at seed~0 by training ACT on
