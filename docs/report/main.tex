@@ -381,7 +381,8 @@ turned grasps, so ACT has the same source data as the baseline (R2).
 A separate control gives all 400 demonstrations directly to ACT
 (Section~\ref{sec:targetE}).
 
-For each camera we stack two successive $128\times128$ RGB frames and
+For each camera we stack two successive $128\times128$ (downsampled from the recorded $224\times224$ images by bilinear
+interpolation with antialiasing) RGB frames and
 their difference. A shared ImageNet
 ResNet-18 takes these nine channels. Its first layer starts with half the
 pretrained weights on each frame and zero weights on the difference. An MLP
@@ -471,7 +472,8 @@ the 400 labeled source demonstrations.
 
 We use the unmodified official LAQ source code with a smaller configuration
 to limit training costs. We stack the three RGB views as nine channels at
-\(128 \times 128\) and configure the encoder with a width of 512, four spatial
+\(128 \times 128\) (downsampled from the recorded \(224 \times 224\) images by
+bilinear interpolation with antialiasing) and configure the encoder with a width of 512, four spatial
 and four temporal layers, and eight attention heads (44.8M versus 356.4M
 parameters). A noise-substituted vector quantizer then maps each frame-pair
 embedding to a latent code ($z_t$) consisting of four tokens, each with eight possible
@@ -1016,7 +1018,7 @@ A 1~cm offset at closure fits within the cube's clearance but can put
 a finger on top of C (Appendix~\ref{sec:supp-oraclec}). Pooled Wilson
 intervals omit this variation across training runs.
 
-\paragraph{What went wrong.}
+\paragraph{What went wrong?}
 \label{sec:whatwentwrong}
 Our first implementation executed ten joint increments at a time.
 Collecting more demonstrations did little to improve it
@@ -1043,7 +1045,7 @@ infer about other objects. Three training seeds leave considerable
 uncertainty about retention. The DANN and LAPA comparisons each rely on
 one seed and need replication.
 
-\paragraph{What the label errors reveal about the IDM.}
+\paragraph{What the label errors reveal about the IDM?}
 The error patterns in Table~\ref{tab:phase-components} suggest that the
 IDM reliably recovers familiar motions but struggles when interacting
 with a new object requires changes to specific action components.
