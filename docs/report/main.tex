@@ -475,7 +475,7 @@ to limit training costs. We stack the three RGB views as nine channels at
 \(128 \times 128\) and configure the encoder with a width of 512, four spatial
 and four temporal layers, and eight attention heads (44.8M versus 356.4M
 parameters). A noise-substituted vector quantizer then maps each frame-pair
-embedding to a latent code consisting of four tokens, each with eight possible
+embedding to a latent code ($z_t$) consisting of four tokens, each with eight possible
 values. We use frames six steps apart (0.6~s) for training and adjacent frames
 for labeling. We train for 20 epochs using Adam (learning rate \(10^{-4}\),
 batch size 64) and select the checkpoint with the lowest validation
@@ -491,8 +491,9 @@ ImageNet-pretrained ResNet-18 and an MLP prediction head with a single
 400 labeled source demonstrations, using the same optimizer settings and
 checkpoint selection criterion as the IDM. After training, we freeze \(g\)
 and pair each inferred action with the earlier frame \(o_t\) to generate
-training data for ACT. ACT receives the 300 standard demonstrations and
-the exact set of target episodes retained by the seed-0 IDM filter.
+training data for ACT. We train ACT on the 300 standard demonstrations and
+ the exact set of target episodes retained by the seed-0 IDM filter. The 
+ LAPA-style labeler infers the action labels for these target episodes.
 
 \paragraph{Deviations from the proposal.}
 Our first implementation of ACT succeeded in fewer than half of the source
@@ -514,7 +515,7 @@ combined pool of source and retained target episodes (split seed 1).
 All demonstration counts refer to the pool before splitting. For instance,
 of the 300 demonstrations in the source baseline, 240 go to training and
 60 to validation. Changing which target videos pass the filter can also
-change which source episodes fall in the training subset.
+change which source episodes fall in the training subset. 
 
 For pseudo-labeled videos the exporter reads only images and inferred
 commands. The original ACT implementation computes normalization statistics
@@ -622,7 +623,7 @@ validation trials, below the 80\% threshold for keeping that budget.
 We therefore used 300 source demonstrations for every main policy.
 The labelers also saw 100 demonstrations with a turned grasp. To test
 whether those demonstrations alone explained transfer, we gave all 400
-directly to a separate ACT policy (Section~\ref{sec:targetE}).
+directly to a separate ACT policy (Section~\ref{sec:targetE})
 
 \subsection{Source-only baseline (a)}
 The baseline placed the red cube in about nine out of ten trials.
@@ -709,6 +710,22 @@ where the inferred wrist angle differed from the expert's by more than
 3~rad. Only this diagnostic uses the true commands. The filter caught
 all but one or two flagged videos per seed on E and reduced the average
 wrist error per video more than sixfold (Appendix~\ref{sec:filterdetails}).
+
+\paragraph{Where the pseudo-labels fail}
+We split each of the 200 target videos into the four phases collected for the labeler
+diagnostics, from the episode's true gripper targets and the object's height, read for
+evaluation only (R1): the approach until the gripper is commanded to close, the grasp until the object is 1~cm above its start, the carry until the gripper is commanded to open, then the release (carry and release cover the lift and placement). Table~\ref{tab:phase-components} (appendix) gives, per component, the mean absolute difference between the inferred command and the true target, averaged over the three IDM seeds; we compare within a component across phases, never between the joint and gripper scales.
+
+The IDM produces nearly exact labels during the approach, with an MAE of
+at most 0.020~rad for each joint and 0.005 for the gripper. The stationary
+\texttt{wrist2} joint exhibits no error. On object~E, the wrist MAE
+increases twentyfold from 0.018~rad during the approach to 0.363~rad
+during the grasp, peaking at 0.606~rad during the release. This reflects
+the full-turn ambiguity described in Section~\ref{sec:idm}, affecting
+the 14 videos in which the wrist angle falls below \(-4.5\)~rad.
+On object~D, the gripper MAE rises from 0.005 during the approach to
+0.079 during the grasp and 0.119 during the carry. On object~A, the only
+substantial error occurs in the wrist during the release (0.123~rad).
 
 \subsection{Our method: IDM labeler (b)}
 \label{sec:idmpolicy}
@@ -810,14 +827,17 @@ With just two runs we cannot tell whether more interaction generally helps.
 
 \subsection{Benchmark: LAPA labeler (h)}
 \label{sec:lapa}
-\review{We compared the two labelers at seed 0, giving ACT exactly the same
-target videos under both methods.}
-  {Zheng}{Check the matched episodes and seeds in Table~\ref{tab:lapa}. On E the IDM scored 98\% at seed 0 and 95\% on average.}
-On the blue cube, LAPA led the IDM by 26 points. This was also the
-IDM's weakest run on the cube. Compared with the mean of the three
-IDM runs, the lead shrank to six points. On E the two labelers gave
-similar results. D was the only object on which the LAPA policy
-scored below every IDM run (Table~\ref{tab:lapa}).
+We compared the two labelers (IDM and LAPA) at seed~0 by training ACT on
+exactly the same target videos under both methods. On the blue cube, LAPA
+outperformed the IDM by 26 percentage points, achieving a success rate of
+89\% compared with 63\% for the IDM. However, seed~0 was also the IDM's
+weakest run on the blue cube. When compared with the IDM's mean success
+rate across all three seeds, LAPA's lead narrowed to six percentage points.
+On object~E, the two labelers achieved similar success rates, with 93\% for
+LAPA and 98\% for the IDM. Object~D was the only object on which LAPA
+scored below all three IDM runs, achieving 62\% compared with 75\%, 80\%,
+and 96\% for the IDM (Table~\ref{tab:lapa}).
+
 
 \paragraph{R4, R5, R6 \& Training Cost}
 Against the constraints, the fraction of the oracle's gain recovered is
@@ -829,18 +849,16 @@ upper bound of the bootstrap interval for the source loss to fall below
 10 points, so the point estimates alone do not decide. Only D meets
 this criterion: the policy places the source cube in 95.0\% of trials,
 above the baseline's 90.7\% (Tables~\ref{tab:lapa} and~\ref{tab:baseline}),
-and the upper bound is 6.3 points (Table~\ref{tab:intervals}). On A the
+and the upper bound is 6.3 points (Table~\ref{tab:intervals}). On A, the
 point estimate improves on the baseline by 1.3 points (Table~\ref{tab:r4}),
 but the interval's upper bound, rounded to 10.0 in Table~\ref{tab:intervals},
-does not fall below the threshold, so the strict criterion fails;
-Table~\ref{tab:requirements} confirms this by crediting (h) with R5 on
-D only. On E the policy loses 10.7 points relative to the baseline and
+does not fall below the threshold, so the strict criterion fails. On E, the policy loses 10.7 points relative to the baseline and
 the upper bound is 23.3 points, so R5 fails there as well. E is also
 the only target on which (b) fails R5, but (h)'s E run keeps the source
 9 points above (b)'s three-seed mean (80\% against 71.0\%,
 Table~\ref{tab:lapa}).
 
-For (h) the bootstrap captures variation in test starts only; with one
+For (h), the bootstrap captures variation in test starts only; with one
 training seed it cannot estimate variation across seeds, so the R4
 verdicts, the borderline upper bound on A and the E failure remain
 conditional on seed 0. R6 holds: the policy is the same ACT, 26 to
@@ -1015,6 +1033,21 @@ infer about other objects. Three training seeds leave considerable
 uncertainty about retention. The DANN and LAPA comparisons each rely on
 one seed and need replication.
 
+\paragraph{What the label errors reveal about the IDM.}
+The error patterns in Table~\ref{tab:phase-components} suggest that the
+IDM reliably recovers familiar motions but struggles when interacting
+with a new object requires changes to specific action components.
+The concentration of these errors in particular phases allows the filter
+to identify problematic episodes using only the inferred commands.
+However, the negligible change in success on object~E after filtering
+(Section~\ref{sec:idmpolicy}) suggests that ACT can tolerate some
+localized errors. Conversely, nearly exact labels on object~A are
+insufficient to match the performance of colour augmentation. These
+findings highlight the distinction between recovering actions and
+learning a successful policy. The IDM infers commands from observed
+transitions, whereas ACT must learn from the demonstrations when to
+execute those commands without observing their consequences beforehand.
+
 \paragraph{Conclusion.}
 Colour augmentation was enough for a blue cube. The videos helped
 most when the robot had to choose a different grasp. The IDM had seen
@@ -1049,7 +1082,13 @@ Myriam Dardour & Adversarial adaptation and iterative BCO &
   write-up of (c) as a negative result. Iterative BCO (g): protocol, rollout and
   fine-tuning code, cost estimate and budget rule, round 1 on D (three seeds) and
   round 2 (seeds 0 and 1) on Modal, published data; write-up of (g) \\
-Zheng Ye Zhang & \multicolumn{2}{p{10cm}@{}}{\todo{Zheng}{Confirm your role and specify which implementation, training, evaluation and writing tasks you completed.}} \\
+Zheng Ye Zhang & Latent Action Pretraining & 
+LAPA (h): protocol and implementation , the action decoder $g$, training, integration with 
+the pipeline (labels in the IDM's format, matched kept episodes, ACT configs) and ACT 
+training on Modal; write-up of the LAPA
+method, results, appendix table and sections in evaluation and methods. 
+\\
+
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1409,6 +1448,42 @@ validation. Removing the filter raised source test success by 32, 10 and
     \addlinespace
     E & (b) IDM & 0.018 / 0.005 & 0.363 / 0.053 & 0.211 / 0.016 & 0.606 / 0.014 \\
     E & (c) DANN & 0.573 / 0.013 & 1.446 / 0.053 & 1.041 / 0.026 & 1.429 / 0.021 \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{table}[H]
+  \caption{Mean absolute error (MAE) of the IDM pseudo-labels (method~b)
+  by target object, episode phase, and action component. For each IDM seed,
+  we computed the MAE between the inferred and ground-truth commands over
+  all time steps within each phase across the 200 videos per target, before
+  filtering. Each reported error is the average across the three IDM seeds.
+  The \emph{Steps} column indicates the percentage of time steps spent in
+  each phase. Arm joint errors are measured in radians, while gripper opening
+  errors are measured on a normalized scale of \([0,1]\).}
+  \label{tab:phase-components}
+  \centering
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllrrrrrrr@{}}
+    \toprule
+    Target & Phase & Steps & \multicolumn{6}{c}{Arm joints (rad)} & Gripper \\
+    \cmidrule(lr){4-9}
+    & & & base & shoulder & elbow & wrist1 & wrist2 & wrist3 & \([0,1]\) \\
+    \midrule
+    A & Approach & 27\% & 0.006 & 0.005 & 0.005 & 0.006 & 0.000 & 0.020 & 0.005 \\
+    A & Grasp    & 12\% & 0.008 & 0.007 & 0.007 & 0.010 & 0.000 & 0.025 & 0.038 \\
+    A & Carry    & 38\% & 0.006 & 0.004 & 0.005 & 0.006 & 0.000 & 0.016 & 0.019 \\
+    A & Release  & 24\% & 0.007 & 0.007 & 0.006 & 0.008 & 0.000 & 0.123 & 0.014 \\
+    \addlinespace
+    D & Approach & 29\% & 0.006 & 0.005 & 0.005 & 0.006 & 0.000 & 0.020 & 0.005 \\
+    D & Grasp    & 13\% & 0.007 & 0.007 & 0.007 & 0.009 & 0.000 & 0.023 & 0.079 \\
+    D & Carry    & 41\% & 0.007 & 0.007 & 0.006 & 0.009 & 0.000 & 0.035 & 0.119 \\
+    D & Release  & 17\% & 0.005 & 0.006 & 0.005 & 0.008 & 0.000 & 0.028 & 0.011 \\
+    \addlinespace
+    E & Approach & 27\% & 0.005 & 0.004 & 0.003 & 0.005 & 0.000 & 0.018 & 0.005 \\
+    E & Grasp    & 11\% & 0.006 & 0.007 & 0.006 & 0.010 & 0.000 & 0.363 & 0.053 \\
+    E & Carry    & 37\% & 0.005 & 0.004 & 0.004 & 0.005 & 0.000 & 0.211 & 0.016 \\
+    E & Release  & 25\% & 0.008 & 0.011 & 0.009 & 0.010 & 0.000 & 0.606 & 0.014 \\
     \bottomrule
   \end{tabular*}
 \end{table}
