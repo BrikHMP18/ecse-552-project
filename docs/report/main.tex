@@ -685,15 +685,6 @@ turned grasps to the IDM's training set reduced the error on E from
 0.79 to 0.27~rad. Even then, it was several times larger than on either
 of the blue objects (Table~\ref{tab:idm}).
 
-\paragraph{Where do the inferred actions fail?}
-For diagnosis, we used the command to close the gripper, a 1~cm lift
-and the command to reopen it to separate approach, grasp, carry and release.
-The IDM estimated both wrist angle and gripper opening accurately as
-the arm approached all three objects. The errors grew at different times
-once the fingers began to close. On E, wrist error rose during the grasp
-and peaked at release. On D, the error in gripper opening
-peaked while the arm carried the wider block (Table~\ref{tab:phase}).
-
 \paragraph{Wrist ambiguity and filtering.}
 In 14 of E's 200 videos, the commanded wrist angle fell below $-4.5$~rad
 in more than 10\% of frames. Only three of the 100 turned source
@@ -710,12 +701,22 @@ where the inferred wrist angle differed from the expert's by more than
 all but one or two flagged videos per seed on E and reduced the average
 wrist error per video more than sixfold (Appendix~\ref{sec:filterdetails}).
 
-\paragraph{Where the pseudo-labels fail}
+\paragraph{Where do the pseudo-labels fail?}
 We split each of the 200 target videos into the four phases collected for the labeler
 diagnostics, from the episode's true gripper targets and the object's height, read for
-evaluation only (R1): the approach until the gripper is commanded to close, the grasp until the object is 1~cm above its start, the carry until the gripper is commanded to open, then the release (carry and release cover the lift and placement). Table~\ref{tab:phase-components} (appendix) gives, per component, the mean absolute difference between the inferred command and the true target, averaged over the three IDM seeds; we compare within a component across phases, never between the joint and gripper scales.
+evaluation only (R1): the approach until the gripper is commanded to close, the grasp 
+until the object is 1~cm above its start, the carry until the gripper is commanded to open, 
+then the release (carry and release cover the lift and placement). The IDM estimated both 
+wrist angle and gripper opening accurately as the arm approached all three objects. The 
+errors grew at different times once the fingers began to close. On E, wrist error rose 
+during the grasp and peaked at release. On D, the error in gripper opening
+peaked while the arm carried the wider block (Table~\ref{tab:phase}).
 
-The IDM produces nearly exact labels during the approach, with an MAE of
+
+Table~\ref{tab:phase-components} 
+(appendix) gives, per component, the mean absolute difference between the inferred 
+command and the true target, averaged over the three IDM seeds; we compare within a 
+component across phases, never between the joint and gripper scales. The IDM produces nearly exact labels during the approach, with an MAE of
 at most 0.020~rad for each joint and 0.005 for the gripper. The stationary
 \texttt{wrist2} joint exhibits no error. On object~E, the wrist MAE
 increases twentyfold from 0.018~rad during the approach to 0.363~rad
