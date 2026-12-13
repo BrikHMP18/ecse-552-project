@@ -463,32 +463,36 @@ commands enter training.
 
 \paragraph{Benchmark: LAPA labeler (h).}\label{sec:lapa-method}
 LAPA \citep{ye2025lapa} first learns a latent action quantizer (LAQ)
-from video. Its C-ViViT encoder maps two frames to a discrete action code.
+from video. Its C-ViViT encoder maps two frames to a discrete action latent code.
 A decoder reconstructs the second frame from the first frame and the code.
-This reconstruction objective lets the LAQ use images from a pool of 1,000
+This unsupervised reconstruction objective lets the LAQ use images from a pool of 1,000
 episodes: the 300 standard and 100 turned source demonstrations plus 200
-videos each of A, D and E. The supervised IDM in (b) can learn only from
+videos each of A, D and E. In comparison, the supervised IDM in (b) can learn only from
 the 400 labeled source demonstrations.
 
-We use the unmodified official LAQ source with a smaller configuration
-to limit training cost. We stack the three RGB views as nine channels at
-$128\times128$ and use width 512, four spatial and four temporal layers,
-and eight heads (44.8M versus 356.4M parameters). A noise-substituted
-vector quantizer outputs four tokens with eight choices each. Training
-pairs are six steps apart (0.6~s). We train for 20 epochs (Adam, $10^{-4}$,
-batch 64) and select the lowest validation reconstruction error.
+We use the unmodified official LAQ source code with a smaller configuration
+to limit training costs. We stack the three RGB views as nine channels at
+\(128 \times 128\) and configure the encoder with a width of 512, four spatial
+and four temporal layers, and eight attention heads (44.8M versus 356.4M
+parameters). A noise-substituted vector quantizer then maps each frame-pair
+embedding to a latent code consisting of four tokens, each with eight possible
+values. We use frames six steps apart (0.6~s) for training and adjacent frames
+for labeling. We train for 20 epochs using Adam (learning rate \(10^{-4}\),
+batch size 64) and select the checkpoint with the lowest validation
+reconstruction error.
 
 The later stages of LAPA train a policy. To compare labelers while holding
-ACT fixed, we instead need an action for each observed transition.
-\review{For labeling, the frozen LAQ assigns code $z_t$ to each adjacent frame pair.}
-  {Zheng}{Check the six-step training pairs, adjacent labeling pairs and the decoder's supervision.}
-Our action decoder $g(o_t,z_t)$ combines the current frame's ImageNet-pretrained
-ResNet-18 features with the four token embeddings. An MLP with a 512-unit
-ReLU hidden layer predicts the same absolute actions as the IDM. We train
-$g$ only on the 400 labeled source demonstrations using the IDM optimizer
-settings and checkpoint criterion. We freeze $g$ and pair each inferred
-action with the earlier frame. ACT receives the 300 standard demonstrations
-and exactly the target episodes retained by the seed-0 IDM filter.
+ACT fixed, we replace the original method's latent action pretraining and
+action fine-tuning stages with our own extension, a smaller model \(g\)
+that predicts robot actions. We train a decoder \(g(o_t, z_t)\) to predict
+the same absolute action targets as the IDM. The decoder consists of an
+ImageNet-pretrained ResNet-18 and an MLP prediction head with a single
+512-unit hidden layer and a ReLU activation. We train \(g\) only on the
+400 labeled source demonstrations, using the same optimizer settings and
+checkpoint selection criterion as the IDM. After training, we freeze \(g\)
+and pair each inferred action with the earlier frame \(o_t\) to generate
+training data for ACT. ACT receives the 300 standard demonstrations and
+the exact set of target episodes retained by the seed-0 IDM filter.
 
 \paragraph{Deviations from the proposal.}
 Our first implementation of ACT succeeded in fewer than half of the source
@@ -816,27 +820,35 @@ similar results. D was the only object on which the LAPA policy
 scored below every IDM run (Table~\ref{tab:lapa}).
 
 \paragraph{R4, R5, R6 \& Training Cost}
-Against the constraints, the fraction of the oracle's gain
-recovered on A, D, E is respectively $G_T$ 1.04 [0.90, 1.26], 0.67 [0.56, 0.78] and 1.04 [0.95, 1.15]. 
-R4 is met on all targets, as each whole interval is above 0.5. R5 is met on D, as (h) achieves a succes rate
-of 95.0\% and surpasses the baseline's 90.7\% rate.  On A, (h) surpasses the baseline by 1.3 points and passes R5.
-However, (h) falls 10.7 points from the baseline on E and fails R5 on this target.
-E is also the only target where (b) fails R5, but (h)'s E run keeps the source 9
-points above (b)'s three-seed mean (80\% against 71.0\%). R6 holds: the policy is the same
-ACT, 26 to 38~ms per call, well inside 100~ms. The labeler is the
-expensive part: the LAQ (44.8M parameters) plus the decoder g (12.0M) train in 2.6~h per
-seed on an A10G, against 0.16~h for the 12.0M IDM, and the ACT stage takes about 3~h per
-target.
-For LAPA the bootstrap captures variation in test starts but cannot
-estimate variation across training seeds. Conditional on the single
-seed tested, LAPA recovered more than half the oracle's
-gain on all three objects (Table~\ref{tab:intervals}). On E it retained
-more source success than the average IDM policy, although its estimated
-loss still exceeded the ten-point limit.
+Against the constraints, the fraction of the oracle's gain recovered is
+$G_T = 1.04$ [0.90, 1.26] on A, 0.67 [0.56, 0.78] on D and 1.04
+[0.95, 1.15] on E (Tables~\ref{tab:r4} and~\ref{tab:intervals}). R4 is
+met on all three targets, since every lower bound exceeds 0.5. For R5,
+the evaluation protocol of Section~\ref{sec:evaluation} requires the
+upper bound of the bootstrap interval for the source loss to fall below
+10 points, so the point estimates alone do not decide. Only D meets
+this criterion: the policy places the source cube in 95.0\% of trials,
+above the baseline's 90.7\% (Tables~\ref{tab:lapa} and~\ref{tab:baseline}),
+and the upper bound is 6.3 points (Table~\ref{tab:intervals}). On A the
+point estimate improves on the baseline by 1.3 points (Table~\ref{tab:r4}),
+but the interval's upper bound, rounded to 10.0 in Table~\ref{tab:intervals},
+does not fall below the threshold, so the strict criterion fails;
+Table~\ref{tab:requirements} confirms this by crediting (h) with R5 on
+D only. On E the policy loses 10.7 points relative to the baseline and
+the upper bound is 23.3 points, so R5 fails there as well. E is also
+the only target on which (b) fails R5, but (h)'s E run keeps the source
+9 points above (b)'s three-seed mean (80\% against 71.0\%,
+Table~\ref{tab:lapa}).
 
-\review{Only D clears the strict
-R5 interval criterion. On A the upper bound touches the threshold.}
-  {Zheng}{Verify R5 on A against the unrounded upper bound and retain the distinction between rollout and training uncertainty.}
+For (h) the bootstrap captures variation in test starts only; with one
+training seed it cannot estimate variation across seeds, so the R4
+verdicts, the borderline upper bound on A and the E failure remain
+conditional on seed 0. R6 holds: the policy is the same ACT, 26 to
+38~ms per call, well inside the 100~ms budget (Table~\ref{tab:requirements}).
+The labeler is the expensive part: the LAQ (44.8M parameters) plus the
+decoder $g$ (12.0M) train in 2.6~h per seed on an A10G, against
+0.16~h for the 12.0M IDM, and the ACT stage takes about 3~h per
+target.
 
 \subsection{Comparison against the requirements}
 \label{sec:compare}
