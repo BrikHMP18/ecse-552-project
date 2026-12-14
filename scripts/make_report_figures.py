@@ -15,20 +15,21 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import to_rgb
 from matplotlib.patches import Patch
 
 OUT = Path("docs/report/figures")
 BLUE, ORANGE, PURPLE, MAGENTA, AQUA, INK, MUTED, GRID = (
-    "#2a78d6",
-    "#eb6834",
-    "#7c4dbd",
-    "#e87ba4",
-    "#1baf7a",
-    "#1f1f1e",
-    "#6b6a64",
-    "#e4e3dd",
+    "#568bc9",
+    "#dc804e",
+    "#9271c7",
+    "#cf6591",
+    "#379e80",
+    "#283546",
+    "#586579",
+    "#e3e8ef",
 )
-TARGET = "#526779"
+TARGET = "#5e758e"
 OBJECTS = ("source", "A", "B", "C", "D", "E")
 ORACLES = ("A", "B", "C", "D", "E")
 IDM_TARGETS = ("A", "D", "E")  # (b) is not run on B and C: no usable gap
@@ -45,6 +46,11 @@ plt.rcParams.update(
 )  # fmt: skip
 
 
+def pastel(colour: str) -> np.ndarray:
+    """Lighten fills while keeping the original hue for thin lines and markers."""
+    return 0.38 + 0.62 * np.array(to_rgb(colour))
+
+
 def seeds(run: str) -> list[Path]:
     return sorted(Path("outputs", run, "n300").glob("seed[0-9]"))
 
@@ -59,22 +65,32 @@ def test(run: str, obj: str) -> list[float]:
 
 def results() -> None:
     fig, ax = plt.subplots(figsize=(6.6, 2.6))
-    width = 0.225
+    width = 0.235
+    previous_label = {}
     for m, (label, colour, run) in enumerate(METHODS):
         for i, obj in enumerate(OBJECTS):
             v = test(run(obj), obj) if obj != "source" or m < 2 else []
             if not v:
                 continue
             x = i + (m - (0.5 if obj == "source" else 1.5)) * width
-            ax.bar(x, np.mean(v), width - 0.03, color=colour, label=label if i == 1 else None)
-            ax.errorbar(x, np.mean(v), np.std(v, ddof=1), color=INK, lw=0.8, capsize=1.5)
+            ax.bar(
+                x, np.mean(v), width - 0.035, color=pastel(colour), label=label if i == 1 else None
+            )
+            ax.errorbar(
+                x, np.mean(v), np.std(v, ddof=1), color=INK, lw=0.65, capsize=1.5, capthick=0.7
+            )
             ax.scatter([x] * 3, v, s=5, color="white", edgecolor=INK, lw=0.5, zorder=3)
             top = max(max(v), np.mean(v) + np.std(v, ddof=1))
             label_value = f"{np.mean(v):.1f}".removesuffix(".0")
-            ax.text(x, top + 2, label_value, ha="center", va="bottom", fontsize=6)
+            y = top + 2.5
+            if i in previous_label and abs(y - previous_label[i]) < 5:
+                y = previous_label[i] + 5
+            previous_label[i] = y
+            ax.text(x, y, label_value, ha="center", va="bottom", fontsize=6)
     names = ["Source\n(red cube)", "A\n(blue cube)", "B\n(red 9x6x6)", "C\n(red 9x7x6)",
              "D\n(blue 9x7x6)", "E\n(red 6x9x6)"]  # fmt: skip
     ax.set_xticks(range(len(OBJECTS)), names)
+    ax.margins(x=0.025)
     ax.set_ylim(-2, 116)
     ax.set_yticks(range(0, 101, 25))
     ax.set_ylabel("Test success (%)")
@@ -98,9 +114,9 @@ def selection() -> None:
                 continue
             s = json.loads(f.read_text())["validation_success"]
             best, last = 100 * s["best"], 100 * s["last"]
-            ax.plot([x, x], [best, last], color=GRID, lw=2, zorder=1)
-            ax.scatter(x, best, s=12, color=colour, zorder=3)
-            ax.scatter(x, last, s=29, facecolors="none", edgecolors=colour, marker="s", zorder=2)
+            ax.plot([x, x], [best, last], color=pastel(colour), lw=1.6, zorder=1)
+            ax.scatter(x, best, s=16, color=pastel(colour), edgecolors=colour, lw=0.7, zorder=3)
+            ax.scatter(x, last, s=29, facecolors="white", edgecolors=colour, marker="s", zorder=2)
             x += 1
         if x > start:
             ticks.append(((start + x - 1) / 2, name))
@@ -111,7 +127,7 @@ def selection() -> None:
     ax.set_ylabel("Source validation\nsuccess (%)")
     ax.grid(axis="y", color=GRID, lw=0.6)
     ax.set_axisbelow(True)
-    ax.scatter([], [], s=12, color=INK, label="Lowest validation loss")
+    ax.scatter([], [], s=16, color=MUTED, label="Lowest validation loss")
     ax.scatter([], [], s=29, facecolors="none", edgecolors=INK, marker="s", label="Last epoch")
     ax.legend(frameon=False, ncols=2, loc="upper center", bbox_to_anchor=(0.5, 1.22))
     fig.savefig(OUT / "selection.png")
@@ -164,7 +180,7 @@ def wrist() -> None:
         ax.hist(
             np.concatenate(w),
             bins=bins,
-            color=colour,
+            color=pastel(colour),
             weights=np.full(sum(map(len, w)), 100 / sum(map(len, w))),
         )
         ax.set_title(name, fontsize=7.5, loc="left", pad=2)
@@ -198,8 +214,8 @@ def labels() -> None:
     src = [step(absolute_targets(f)) for f in split_files(Path("data", SOURCE))]
     tgt = [step(np.load(lab / f"{f.stem}.npy")) for f in files]
     bins = np.arange(0, 7.6, 0.25)
-    bx.hist(src, bins=bins, color=BLUE, alpha=0.8, label="Source demos, true targets")
-    bx.hist(tgt, bins=bins, color=PURPLE, alpha=0.6, label="E, IDM labels")
+    bx.hist(src, bins=bins, color=pastel(BLUE), label="Source demos, true targets")
+    bx.hist(tgt, bins=bins, color=pastel(PURPLE), alpha=0.8, label="E, IDM labels")
     bx.axvline(2.0, color=MUTED, lw=0.8, ls="--")
     bx.set_yscale("log")
     bx.set_xlabel("Largest step per episode (rad)")
@@ -247,14 +263,14 @@ def dann() -> None:
             dropped = len(files) - len(plausible(files, labels_dir, 2.0))
             x = i + (m - 1) * width
             for ax, v, text in ((axes[0], error, f"{error:.2f}"), (axes[1], dropped, dropped)):
-                ax.bar(x, v, width - 0.04, color=colour)
+                ax.bar(x, v, width - 0.04, color=pastel(colour))
                 ax.text(x, v, text, ha="center", va="bottom", fontsize=6)
     for ax, ylabel in zip(axes, ("Label error (sMAE)", "Videos dropped (of 200)")):
         ax.set_xticks(range(len(IDM_TARGETS)), IDM_TARGETS)
         ax.set_ylabel(ylabel)
         ax.grid(axis="y", color=GRID, lw=0.6)
         ax.set_axisbelow(True)
-    handles = [Patch(color=colour, label=label) for label, colour, _ in idms]
+    handles = [Patch(color=pastel(colour), label=label) for label, colour, _ in idms]
     fig.legend(handles=handles, frameon=False, ncols=3, loc="upper center",
                bbox_to_anchor=(0.5, 1.08))  # fmt: skip
     fig.tight_layout()

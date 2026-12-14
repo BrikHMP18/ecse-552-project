@@ -22,11 +22,11 @@
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 % Method colours match scripts/make_report_figures.py.
-\definecolor{srcC}{HTML}{2A78D6}
-\definecolor{tgtC}{HTML}{526779}
-\definecolor{idmC}{HTML}{7C4DBD}
-\definecolor{augC}{HTML}{EB6834}
-\definecolor{dannC}{HTML}{E87BA4}
+\definecolor{srcC}{HTML}{568BC9}
+\definecolor{tgtC}{HTML}{5E758E}
+\definecolor{idmC}{HTML}{9271C7}
+\definecolor{augC}{HTML}{DC804E}
+\definecolor{dannC}{HTML}{CF6591}
 \definecolor{actC}{HTML}{292F36}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
@@ -1025,9 +1025,35 @@ Our first implementation executed ten joint increments at a time.
 Collecting more demonstrations did little to improve it
 (Appendix~\ref{sec:earlier}). We changed the ACT implementation, action
 representation and demonstrations together, so we cannot attribute the
-improvement to any one change. Training the IDM with DANN also worsened the
-labels in the single seed tested. The wrist offset appeared before the
-fingers closed, so loss of grasp-width cues alone is unlikely to explain it.
+improvement to any one change.
+
+\paragraph{Why did adversarial adaptation fail?}
+DANN introduced a systematic wrist bias even on A, where only colour
+changed. The bias appeared before contact, making loss of grasp-width
+cues alone an unlikely explanation. The wrist had the largest angular
+standard deviation among the joints. Rotation about the gripper's own
+axis may also be visually subtle, making its estimate sensitive to
+changes in the encoder. Because the filter detects abrupt jumps, a
+persistent bias can reach ACT. This could explain why the policies
+failed at the grasp, although we did not measure wrist angles during
+rollouts.
+
+The control on D helps isolate the effect of gradient reversal (Table~\ref{tab:dann}). Target sMAE rose
+from 0.065 to 0.607 when we mixed domains without gradient reversal.
+Restoring the adversarial gradient reduced it to 0.220. Even at
+$\lambda=0$, target images influence how batch normalization scales
+source features during training, while only source actions supervise
+the IDM. Recomputing statistics after training did not restore accuracy.
+This implicates mixed batches during training, but a single seed and
+a different checkpoint rule for (b) prevent us from isolating their effect.
+
+Matching feature distributions need not preserve the relationship between
+features and actions \citep{zhao2019invariant,nejjar2023daregram}. On D,
+the discriminator's training loss was near $\ln 2$ in the final epoch,
+yet it classified every validation pair as target (0\% source accuracy,
+100\% target accuracy). The loss alone therefore provides little evidence
+that the encoder learned domain-invariant features.
+
 An ADDA-style alternative \citep{tzeng2017adda} would freeze the source IDM
 encoder and train a separate target encoder on action-free videos. We did
 not test it. Augmentation already reached 98.7\% on A, and feature alignment
