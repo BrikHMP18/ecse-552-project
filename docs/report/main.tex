@@ -57,6 +57,10 @@
 
 \maketitle
 \raggedbottom
+\setlength{\parskip}{4.5pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 1pt minus 1pt}
 
 \begin{abstract}
   Generalizing a manipulation policy to new objects requires distinguishing
@@ -1145,7 +1149,7 @@ reported results against the experiment logs.
 
 \begingroup
 \small
-\setlength{\bibsep}{2pt}
+\setlength{\bibsep}{1pt}
 \bibliographystyle{unsrtnat}
 \bibliography{../references}
 \endgroup
@@ -1162,7 +1166,7 @@ Each selected policy was tested once on 100 starts per reported object.
 Standard deviations are in percentage points. Wilson intervals pool the trials
 across the reported seeds.
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Source-only baseline (a): test success per object and seed, with the
   mean, the standard deviation and the 95\% Wilson interval.}
   \label{tab:baseline}
@@ -1182,7 +1186,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Augmentation (e): test success per object and seed.}
   \label{tab:augment}
   \centering
@@ -1201,7 +1205,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Oracle (d), trained with the target's true actions: test success on the
   target and on the source.}
   \label{tab:oracle}
@@ -1225,7 +1229,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{IDM (b) and controls. Method (b) uses source data plus the target's pseudo-labeled videos. Test
   success over 100 rollouts per seed; 95\% Wilson interval over the 300 pooled rollouts.
   ``E, no filter'' omits the filter. The 400-source control uses no videos or IDM.}
@@ -1251,7 +1255,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{LAPA labeler (h), seed 0: test success over 100 rollouts with the 95\% Wilson
   interval, against the IDM labeler (b), seed 0 and three seeds
   (Table~\ref{tab:idmpolicy}). Both labelers use the same target episodes for ACT
@@ -1278,7 +1282,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Policies (c), seed 0: test success over 100 rollouts, 95\% Wilson interval in
   brackets, against (b) seed 0.}
   \label{tab:danpolicy}
@@ -1295,7 +1299,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Iterative BCO (g), round 1 ($\pi_1$) on D: test success over 100 rollouts per
   seed; 95\% Wilson interval over the 300 pooled rollouts. Rollouts: success of $\pi_0$
   on D over the 200 episodes that fine-tune the IDM. Method (b) is round 0.
@@ -1320,7 +1324,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Iterative BCO (g), round 2 ($\pi_2$) on D, seeds 0 and 1: test success over
   100 rollouts per seed; 95\% Wilson interval over the 200 pooled rollouts. $\pi_1$ and (b)
   are the same seeds, from Table~\ref{tab:bco}.}
@@ -1343,7 +1347,7 @@ across the reported seeds.
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Bootstrap intervals (95\%) for the estimates in Table~\ref{tab:r4}.
   Transfer requires a lower bound above 0.5 and retention an upper bound below
   10 points. For LAPA the candidate policy is fixed at seed 0. Augmentation
@@ -1403,7 +1407,7 @@ filtered E policies lost 34, 12 and 13 points on the cube for seeds 0,
 validation. Removing the filter raised source test success by 32, 10 and
 3 points, respectively (Table~\ref{tab:idmpolicy}).
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Screening of candidate targets: validation success of the three seeds of
   (a) and (e), 20 rollouts each.}
   \label{tab:screening}
@@ -1421,7 +1425,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \end{tabular*}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/wrist.png}
   \caption{Angle of the last wrist joint over all frames of three collections. The dashed
@@ -1429,7 +1433,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \label{fig:wrist}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Mean absolute error of the unadapted IDM against the true
   targets, per transition, mean of three IDM seeds: last wrist joint (rad) and gripper
   opening (in $[0, 1]$). ``Turned'' adds the 100 source demonstrations with a turned
@@ -1452,7 +1456,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \end{tabular*}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.6\linewidth]{figures/idm_val.png}
   \caption{Training of the IDM that labels every target (300 source and 100 turned
@@ -1461,7 +1465,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \label{fig:idmval}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/labels.png}
   \caption{Left: IDM labels of the last wrist joint against the true targets in the first
@@ -1471,7 +1475,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \label{fig:labels}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Mean absolute label error by motion phase on 200 videos per target.
   Each cell gives wrist error in radians followed by gripper error on a
   $[0,1]$ scale. We average (b) over three seeds and report (c) at seed 0.
@@ -1494,7 +1498,7 @@ validation. Removing the filter raised source test success by 32, 10 and
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Mean absolute error (MAE) of the IDM pseudo-labels (method~b)
   by target object, episode phase, and action component. For each IDM seed,
   we computed the MAE between the inferred and ground-truth commands over
@@ -1552,7 +1556,7 @@ on A and D and 1.01--1.05 on E for (c), compared with 0.03--0.05 and
 of batch composition during training from those of the learning objective.
 
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Label error of IDM seed 0 against the true targets, for evaluation only (R1):
   sMAE on the 50 held-out source demonstrations and on the 200 videos of the target; mean
   absolute error of the last wrist joint (rad) and of the gripper opening on the target;
@@ -1577,7 +1581,7 @@ of batch composition during training from those of the learning objective.
   \end{tabular*}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/dann.png}
   \caption{Label error (sMAE) on each target and videos the label filter drops, IDM seed 0:
@@ -1586,7 +1590,7 @@ of batch composition during training from those of the learning objective.
   \label{fig:dann}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/dann_curves.png}
   \caption{DANN training, seed 0. Left: source validation sMAE per epoch, with the three
@@ -1604,7 +1608,7 @@ rollouts lifted it. Other initial states, the other seeds and a policy trained o
 (87\%) rule out the test and the object. Its validation loss is the lowest of the three: a
 1~cm offset barely changes the action error but decides the rollout.
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Gripper position relative to the object's centre when it first closes, 10
   validation rollouts.}
   \label{tab:offset}
@@ -1632,7 +1636,7 @@ runs and the last in 17, with
 differences of up to 79 points (Figure~\ref{fig:selection}): the validation loss flattens
 after about 1,000 epochs while success keeps changing.
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/selection.png}
   \caption{Source validation success of the lowest-loss and the last checkpoint in the 30 main
@@ -1642,7 +1646,7 @@ after about 1,000 epochs while success keeps changing.
 
 \subsection{Augmentation and deviations from the proposal}
 
-\begin{figure}[H]
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/augmentation_grid.png}
   \caption{Augmentation of method (e): an original training frame (front, side and wrist
@@ -1700,7 +1704,7 @@ on the stochastic data and 99\% on the deterministic data (Table~\ref{tab:earlie
 Executing each chunk open loop, as the proposal planned, dropped success from 98\% to 41\%
 (Table~\ref{tab:execution}).
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Earlier data, one seed: validation and test success (100 rollouts each, 95\%
   Wilson interval). The robot-state run breaks R3 and is a reference only.}
   \label{tab:earlier}
@@ -1719,7 +1723,7 @@ Executing each chunk open loop, as the proposal planned, dropped success from 98
   \end{tabular*}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \caption{Execution of the 20-action chunks: earlier policy, 100 source validation
   rollouts.}
   \label{tab:execution}
